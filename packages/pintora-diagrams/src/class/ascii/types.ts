@@ -1,4 +1,4 @@
-import type { Relation, TClass } from '../db'
+import type { Note, Relation, TClass } from '../db'
 
 export type ClassAsciiPoint = { x: number; y: number }
 
@@ -8,6 +8,20 @@ export type ClassAsciiNodeBox = {
   id: string
   classObj: TClass
   rows: ClassAsciiBoxRow[]
+  width: number
+  height: number
+  left: number
+  top: number
+  right: number
+  bottom: number
+  centerX: number
+  centerY: number
+}
+
+export type ClassAsciiNoteBox = {
+  id: string
+  note: Note
+  lines: string[]
   width: number
   height: number
   left: number
@@ -35,5 +49,6 @@ export type ClassAsciiLayout = {
   width: number
   height: number
   nodes: ClassAsciiNodeBox[]
+  notes: ClassAsciiNoteBox[]
   relationships: ClassAsciiRelationEdge[]
 }

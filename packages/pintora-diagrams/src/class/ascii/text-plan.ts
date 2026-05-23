@@ -14,7 +14,7 @@ import {
   widthOf,
 } from '../../util/text-diagram'
 import { defaultConfig, type ClassConf } from '../config'
-import { type ClassIR, type ClassRelation, type TClass } from '../db'
+import { type ClassIR, type ClassRelation, type Note, type TClass } from '../db'
 import { buildClassLayoutGraph } from '../layout/graph-builder'
 import { classRelationDummyId } from '../layout/relation'
 import type { ClassLayoutAdapter, ClassLayoutRelationEdgeData } from '../layout/types'
@@ -27,7 +27,7 @@ import {
   relationStroke,
   startEndpointSide,
 } from './relation-layout'
-import type { ClassAsciiBoxRow, ClassAsciiLayout, ClassAsciiNodeBox, ClassAsciiPoint } from './types'
+import type { ClassAsciiBoxRow, ClassAsciiLayout, ClassAsciiNodeBox, ClassAsciiNoteBox, ClassAsciiPoint } from './types'
 
 export type ClassTextPlanOptions = {
   conf?: ClassConf
@@ -36,6 +36,8 @@ export type ClassTextPlanOptions = {
 const TITLE_ROWS = 2
 const CLASS_MIN_WIDTH = 10
 const CLASS_PADDING_X = 2
+const NOTE_PADDING_X = 2
+const NOTE_GAP = 2
 const ASCII_NODESEP = 2
 const ASCII_RANKSEP = 2
 const ASCII_EDGESEP = 2
@@ -44,6 +46,15 @@ const ASCII_VERTICAL_GAP = 2
 type ClassAsciiDagreEdgeData = ClassLayoutRelationEdgeData
 
 type ClassAsciiLayoutDraft = Omit<ClassAsciiLayout, 'width' | 'height'>
+
+type ClassAsciiBoxBounds = {
+  left: number
+  top: number
+  right: number
+  bottom: number
+  centerX: number
+  centerY: number
+}
 
 function classDisplayName(classObj: TClass) {
   return classObj.label || classObj.fullName
@@ -90,6 +101,41 @@ function buildClassBox(classObj: TClass): ClassAsciiNodeBox {
     bottom: height - 1,
     centerX: Math.floor(width / 2),
     centerY: Math.floor(height / 2),
+  }
+}
+
+function buildNoteBox(note: Note, target: ClassAsciiNodeBox): ClassAsciiNoteBox {
+  const lines = note.text.split('\n')
+  const contentWidth = Math.max(1, ...lines.map(line => widthOf(line)))
+  const width = contentWidth + NOTE_PADDING_X * 2
+  const height = lines.length + 2
+  let left = target.left
+  let top = target.top
+
+  if (note.placement === 'LEFT_OF') {
+    left = target.left - NOTE_GAP - width
+  } else if (note.placement === 'RIGHT_OF') {
+    left = target.right + NOTE_GAP + 1
+  }
+
+  if (note.placement === 'TOP_OF') {
+    top = target.top - NOTE_GAP - height
+  } else if (note.placement === 'BOTTOM_OF') {
+    top = target.bottom + NOTE_GAP + 1
+  }
+
+  return {
+    id: note.id,
+    note,
+    lines,
+    width,
+    height,
+    left,
+    top,
+    right: left + width - 1,
+    bottom: top + height - 1,
+    centerX: left + Math.floor(width / 2),
+    centerY: top + Math.floor(height / 2),
   }
 }
 
@@ -252,9 +298,18 @@ function markNodeRows(rows: Set<number>, node: ClassAsciiNodeBox) {
   for (let y = node.top; y <= node.bottom; y++) rows.add(y)
 }
 
-function buildYMapper(nodes: ClassAsciiNodeBox[], relationships: ClassAsciiLayout['relationships']) {
+function markBoxRows(rows: Set<number>, box: ClassAsciiBoxBounds) {
+  for (let y = box.top; y <= box.bottom; y++) rows.add(y)
+}
+
+function buildYMapper(
+  nodes: ClassAsciiNodeBox[],
+  notes: ClassAsciiNoteBox[],
+  relationships: ClassAsciiLayout['relationships'],
+) {
   const importantRows = new Set<number>()
   nodes.forEach(node => markNodeRows(importantRows, node))
+  notes.forEach(note => markBoxRows(importantRows, note))
   relationships.forEach(edge => {
     importantRows.add(edge.labelPoint.y)
     edge.route.forEach(point => importantRows.add(point.y))
@@ -290,7 +345,7 @@ function buildYMapper(nodes: ClassAsciiNodeBox[], relationships: ClassAsciiLayou
 }
 
 function compactVerticalGaps(layout: ClassAsciiLayoutDraft): ClassAsciiLayoutDraft {
-  const mapY = buildYMapper(layout.nodes, layout.relationships)
+  const mapY = buildYMapper(layout.nodes, layout.notes, layout.relationships)
   const nodes = layout.nodes.map(node => {
     const top = mapY(node.top)
     const bottom = mapY(node.bottom)
@@ -307,8 +362,19 @@ function compactVerticalGaps(layout: ClassAsciiLayoutDraft): ClassAsciiLayoutDra
     route: edge.route.map(point => ({ ...point, y: mapY(point.y) })),
     labelPoint: { ...edge.labelPoint, y: mapY(edge.labelPoint.y) },
   }))
+  const notes = layout.notes.map(note => {
+    const top = mapY(note.top)
+    const bottom = mapY(note.bottom)
+    return {
+      ...note,
+      top,
+      bottom,
+      height: bottom - top + 1,
+      centerY: mapY(note.centerY),
+    }
+  })
 
-  return { ...layout, nodes, relationships }
+  return { ...layout, nodes, notes, relationships }
 }
 
 function textBounds(
@@ -348,6 +414,9 @@ function collectBounds(layout: ClassAsciiLayoutDraft) {
   layout.nodes.forEach(node => {
     points.push({ x: node.left, y: node.top }, { x: node.right, y: node.bottom })
   })
+  layout.notes.forEach(note => {
+    points.push({ x: note.left, y: note.top }, { x: note.right, y: note.bottom })
+  })
   layout.relationships.forEach(edge => {
     points.push(...edge.route, edge.labelPoint)
     collectRelationshipTextBounds(points, edge)
@@ -378,18 +447,31 @@ function shiftNode(node: ClassAsciiNodeBox, dx: number, dy: number): ClassAsciiN
   }
 }
 
+function shiftNote(note: ClassAsciiNoteBox, dx: number, dy: number): ClassAsciiNoteBox {
+  return {
+    ...note,
+    left: note.left + dx,
+    top: note.top + dy,
+    right: note.right + dx,
+    bottom: note.bottom + dy,
+    centerX: note.centerX + dx,
+    centerY: note.centerY + dy,
+  }
+}
+
 function normalizeLayout(layout: ClassAsciiLayoutDraft): ClassAsciiLayout {
   const titleOffset = layout.title ? TITLE_ROWS : 0
   const bounds = collectBounds(layout)
   const dx = -bounds.minX
   const dy = -bounds.minY + titleOffset
   const nodes = layout.nodes.map(node => shiftNode(node, dx, dy))
+  const notes = layout.notes.map(note => shiftNote(note, dx, dy))
   const relationships = layout.relationships.map(edge => ({
     ...edge,
     route: edge.route.map(point => shiftPoint(point, dx, dy)),
     labelPoint: shiftPoint(edge.labelPoint, dx, dy),
   }))
-  const shifted = { ...layout, nodes, relationships }
+  const shifted = { ...layout, nodes, notes, relationships }
   const shiftedBounds = collectBounds(shifted)
 
   return {
@@ -422,11 +504,18 @@ function buildClassAsciiLayout(ir: ClassIR, options: ClassTextPlanOptions = {}):
     .sort((a, b) => a.top - b.top || a.left - b.left)
   const boxesById = new Map(nodes.map(node => [node.id, node]))
   const relationships = buildRelationshipEdges(g, ir.relations, boxesById)
+  const notes = ir.notes
+    .map(note => {
+      const target = boxesById.get(note.target)
+      return target ? buildNoteBox(note, target) : null
+    })
+    .filter((note): note is ClassAsciiNoteBox => Boolean(note))
 
   return normalizeLayout(
     compactVerticalGaps({
       title: ir.title,
       nodes,
+      notes,
       relationships,
     }),
   )
@@ -443,6 +532,13 @@ function pushClass(ops: TextDiagramOp[], node: ClassAsciiNodeBox) {
     } else {
       ops.push(textOp(node.left + CLASS_PADDING_X, y, row.text))
     }
+  })
+}
+
+function pushNote(ops: TextDiagramOp[], note: ClassAsciiNoteBox) {
+  ops.push(rectOp(note.left, note.top, note.width, note.height))
+  note.lines.forEach((line, index) => {
+    ops.push(textOp(note.left + NOTE_PADDING_X, note.top + 1 + index, line))
   })
 }
 
@@ -481,6 +577,7 @@ function classLayoutToTextDiagramPlan(layout: ClassAsciiLayout): TextDiagramPlan
   const ops: TextDiagramOp[] = []
   if (layout.title) ops.push(textOp(Math.floor(layout.width / 2), 0, layout.title, 'center'))
   layout.relationships.forEach(edge => pushRelationship(ops, edge))
+  layout.notes.forEach(note => pushNote(ops, note))
   layout.nodes.forEach(node => pushClass(ops, node))
   return {
     width: layout.width,

@@ -1,7 +1,9 @@
 import { renderTextDiagramPlan } from '@pintora/renderer/renderers/ascii/text-plan-renderer'
+import { stripStartEmptyLines } from '@pintora/test-shared'
 import { toClassTextDiagramPlan } from '../ascii'
 import { defaultConfig } from '../config'
-import { Relation, type ClassIR, type ClassRelation, type TClass, type TClassMember } from '../db'
+import db, { Relation, type ClassIR, type ClassRelation, type Note, type TClass, type TClassMember } from '../db'
+import { parse } from '../parser'
 import {
   endpointLabelPoint,
   relationArrowHeads,
@@ -38,14 +40,14 @@ function classObj(
   }
 }
 
-function classIr(input: { title?: string; classes: TClass[]; relations?: ClassRelation[] }): ClassIR {
+function classIr(input: { title?: string; classes: TClass[]; relations?: ClassRelation[]; notes?: Note[] }): ClassIR {
   return {
     title: input.title || '',
     configParams: [],
     overrideConfig: {},
     classes: Object.fromEntries(input.classes.map(c => [c.fullName, c])),
     relations: input.relations || [],
-    notes: [],
+    notes: input.notes || [],
   }
 }
 
@@ -106,6 +108,10 @@ describe('class ascii relation helpers', () => {
 })
 
 describe('toClassTextDiagramPlan', () => {
+  afterEach(() => {
+    db.clear()
+  })
+
   it('renders a header-only class box', () => {
     const text = textOf(
       classIr({
@@ -345,6 +351,64 @@ describe('toClassTextDiagramPlan', () => {
     expect(text).toContain('async')
     expect(text).toMatch(/[▲▼◀▶]/)
     expect(text).toMatch(/[╌┆]/)
+  })
+
+  it('renders notes declared next to classes', () => {
+    const example = stripStartEmptyLines(`
+      classDiagram
+        Fruit "many" --* "1" Bag: packed into
+        @note right of Fruit: The base class
+    `)
+    parse(example)
+    const text = textOf(db.getDiagramIR())
+
+    expect(text).toContain('Fruit')
+    expect(text).toContain('Bag')
+    expect(text).toContain('packed into')
+    expect(text).toContain('The base class')
+  })
+
+  it('top-aligns right-side notes with their target class like svg', () => {
+    const example = stripStartEmptyLines(`
+      classDiagram
+
+        class Fruit {
+          <<interface>>
+          float sweetness
+          -float age
+          float getAge()
+        }
+
+        Fruit "many" --* "1" Bag: packed into
+        @note right of Fruit: The base class
+    `)
+    parse(example)
+    const plan = toClassTextDiagramPlan(db.getDiagramIR(), { conf: defaultConfig })
+    const fruitText = plan.ops.find(op => op.type === 'text' && op.text === 'Fruit')
+    const noteText = plan.ops.find(op => op.type === 'text' && op.text === 'The base class')
+    const fruitBox = plan.ops.find(
+      op =>
+        op.type === 'rect' &&
+        fruitText &&
+        fruitText.x >= op.x &&
+        fruitText.x < op.x + op.width &&
+        fruitText.y >= op.y &&
+        fruitText.y < op.y + op.height,
+    )
+    const noteBox = plan.ops.find(
+      op =>
+        op.type === 'rect' &&
+        noteText &&
+        noteText.x >= op.x &&
+        noteText.x < op.x + op.width &&
+        noteText.y >= op.y &&
+        noteText.y < op.y + op.height,
+    )
+
+    expect(fruitBox).toBeTruthy()
+    expect(noteBox).toBeTruthy()
+    expect(noteBox!.x).toBeGreaterThan(fruitBox!.x)
+    expect(noteBox!.y).toBe(fruitBox!.y)
   })
 
   it('keeps class ascii routes stable after shared graph builder migration', () => {
