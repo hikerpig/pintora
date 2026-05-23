@@ -1,0 +1,26 @@
+classDiagram
+  title: Class ASCII Relationships
+
+  class "User Service" as UserService
+  UserService : +loadOrder(id)
+
+  class 客户 {
+    +姓名
+    +获取姓名()
+  }
+
+  class Order {
+    +id
+    +total()
+  }
+
+  class Wheel
+  class Car
+  class Team
+  class Player
+
+  客户 "1" --> "many" Order : places
+  UserService ..> Order : loads
+  客户 <|-- UserService : extends
+  Car *-- Wheel : owns
+  Team o-- Player : has

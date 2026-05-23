@@ -1,8 +1,22 @@
 import type { TextDiagramArrowHead, TextDiagramLineOp, TextDiagramPlan, TextDiagramTextOp } from '@pintora/core'
-import { canvasToString, fillCols, LineDirection, makeCanvas, put, putLine, putText, strokeRect } from './text-canvas'
+import {
+  canvasToString,
+  fillCols,
+  LineDirection,
+  makeCanvas,
+  put,
+  putDashedLine,
+  putLine,
+  putText,
+  strokeRect,
+} from './text-canvas'
+
+function isWideChar(ch: string) {
+  return /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6]/u.test(ch)
+}
 
 function widthOf(text: string) {
-  return Array.from(text).reduce((sum, ch) => sum + (ch.charCodeAt(0) > 255 ? 2 : 1), 0)
+  return Array.from(text).reduce((sum, ch) => sum + (isWideChar(ch) ? 2 : 1), 0)
 }
 
 function alignedTextX(op: TextDiagramTextOp) {
@@ -29,7 +43,10 @@ function drawHorizontalLine(canvas: string[][], op: TextDiagramLineOp) {
   const right = Math.max(op.from.x, op.to.x)
 
   if (op.stroke === 'dashed') {
-    for (let x = left; x <= right; x++) put(canvas, x, y, '╌')
+    for (let x = left; x <= right; x++) {
+      const directions: LineDirection[] = x === left ? ['right'] : x === right ? ['left'] : ['left', 'right']
+      putDashedLine(canvas, x, y, directions)
+    }
   } else {
     for (let x = left; x <= right; x++) {
       const directions: LineDirection[] = x === left ? ['right'] : x === right ? ['left'] : ['left', 'right']
@@ -51,7 +68,10 @@ function drawVerticalLine(canvas: string[][], op: TextDiagramLineOp) {
   const bottom = Math.max(op.from.y, op.to.y)
 
   if (op.stroke === 'dashed') {
-    for (let y = top; y <= bottom; y++) put(canvas, x, y, '┆')
+    for (let y = top; y <= bottom; y++) {
+      const directions: LineDirection[] = y === top ? ['down'] : y === bottom ? ['up'] : ['up', 'down']
+      putDashedLine(canvas, x, y, directions)
+    }
   } else {
     for (let y = top; y <= bottom; y++) {
       const directions: LineDirection[] = y === top ? ['down'] : y === bottom ? ['up'] : ['up', 'down']

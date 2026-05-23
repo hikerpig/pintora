@@ -76,6 +76,36 @@
       }
     },
     {
+      "id": "class.relationship-layout-ascii-01",
+      "diagram_type": "class",
+      "title": "Class ASCII relationship layout should preserve UML markers and labels",
+      "input_file": "class/relationship-layout-ascii-01.pintora",
+      "tags": ["ascii", "relationship", "layout", "cjk"],
+      "checks": ["ascii-structure", "ascii-connector-layout"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "class.dashed-corner-ascii-01",
+      "diagram_type": "class",
+      "title": "Class ASCII dashed relation corners should join cleanly",
+      "input_file": "class/dashed-corner-ascii-01.pintora",
+      "tags": ["ascii", "relationship", "corner", "dashed", "cjk"],
+      "checks": ["ascii-structure", "ascii-connector-layout"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
       "id": "sequence.message-label-collision-01",
       "diagram_type": "sequence",
       "title": "Sequence message labels should avoid collisions",

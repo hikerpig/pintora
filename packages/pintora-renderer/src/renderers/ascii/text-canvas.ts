@@ -18,9 +18,29 @@ const LINE_GLYPHS = new Map<string, string>([
   ['down,left,right,up', '┼'],
 ])
 
+const DASHED_LINE_GLYPHS = new Map<string, string>([
+  ['left', '╌'],
+  ['right', '╌'],
+  ['up', '┆'],
+  ['down', '┆'],
+  ['left,right', '╌'],
+  ['down,up', '┆'],
+  ['down,right', '┌'],
+  ['down,left', '┐'],
+  ['right,up', '└'],
+  ['left,up', '┘'],
+  ['down,left,right', '┬'],
+  ['left,right,up', '┴'],
+  ['down,right,up', '├'],
+  ['down,left,up', '┤'],
+  ['down,left,right,up', '┼'],
+])
+
 const GLYPH_DIRECTIONS = new Map<string, LineDirection[]>([
   ['─', ['left', 'right']],
   ['│', ['up', 'down']],
+  ['╌', ['left', 'right']],
+  ['┆', ['up', 'down']],
   ['┌', ['right', 'down']],
   ['┐', ['left', 'down']],
   ['└', ['right', 'up']],
@@ -52,10 +72,16 @@ function directionsAt(canvas: string[][], x: number, y: number) {
   return { directions, key, map }
 }
 
-function mergeLineGlyph(canvas: string[][], x: number, y: number, directions: LineDirection[]) {
+function mergeLineGlyph(
+  canvas: string[][],
+  x: number,
+  y: number,
+  directions: LineDirection[],
+  glyphs: Map<string, string> = LINE_GLYPHS,
+) {
   const state = directionsAt(canvas, x, y)
   directions.forEach(direction => state.directions.add(direction))
-  const glyph = LINE_GLYPHS.get(keyOf(Array.from(state.directions)))
+  const glyph = glyphs.get(keyOf(Array.from(state.directions)))
   if (!glyph) return canvas[y][x]
   state.map?.set(state.key, state.directions)
   return glyph
@@ -80,8 +106,28 @@ export function putLine(canvas: string[][], x: number, y: number, directions: Li
   canvas[y][x] = mergeLineGlyph(canvas, x, y, directions)
 }
 
+export function putDashedLine(canvas: string[][], x: number, y: number, directions: LineDirection[]) {
+  if (y < 0 || y >= canvas.length) return
+  if (x < 0 || x >= canvas[y].length) return
+  canvas[y][x] = mergeLineGlyph(canvas, x, y, directions, DASHED_LINE_GLYPHS)
+}
+
+function isWideChar(ch: string) {
+  return /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6]/u.test(ch)
+}
+
+function widthOf(ch: string) {
+  return isWideChar(ch) ? 2 : 1
+}
+
 export function putText(canvas: string[][], x: number, y: number, text: string) {
-  Array.from(text).forEach((ch, index) => put(canvas, x + index, y, ch))
+  let cursorX = x
+  Array.from(text).forEach(ch => {
+    put(canvas, cursorX, y, ch)
+    const chWidth = widthOf(ch)
+    for (let offset = 1; offset < chWidth; offset++) put(canvas, cursorX + offset, y, '')
+    cursorX += chWidth
+  })
 }
 
 export function canvasToString(canvas: string[][]) {

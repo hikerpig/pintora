@@ -66,6 +66,21 @@ describe('renderTextDiagramPlan', () => {
     expect(text.split('\n')[0]).toBe(' ┌────┐')
   })
 
+  it('joins dashed route corners at shared pivot cells', () => {
+    const plan: TextDiagramPlan = {
+      width: 5,
+      height: 3,
+      ops: [
+        { type: 'line', from: { x: 0, y: 0 }, to: { x: 0, y: 2 }, stroke: 'dashed' },
+        { type: 'line', from: { x: 0, y: 2 }, to: { x: 4, y: 2 }, stroke: 'dashed' },
+      ],
+    }
+
+    const text = renderTextDiagramPlan(plan)
+
+    expect(text.split('\n')).toEqual(['┆', '┆', '└╌╌╌╌'])
+  })
+
   it('renders dashed rectangle borders when rect.stroke is dashed', () => {
     const plan: TextDiagramPlan = {
       width: 8,
@@ -77,5 +92,21 @@ describe('renderTextDiagramPlan', () => {
 
     expect(text).toContain('┌╌╌╌╌╌╌┐')
     expect(text).toContain('┆      ┆')
+  })
+
+  it('advances text placement by display width for wide characters', () => {
+    const plan: TextDiagramPlan = {
+      width: 14,
+      height: 3,
+      ops: [
+        { type: 'rect', x: 0, y: 0, width: 14, height: 3 },
+        { type: 'text', x: 7, y: 1, text: '客户', align: 'center' },
+        { type: 'text', x: 9, y: 1, text: 'A' },
+      ],
+    }
+
+    const text = renderTextDiagramPlan(plan)
+
+    expect(text.split('\n')[1]).toBe('│    客户A   │')
   })
 })

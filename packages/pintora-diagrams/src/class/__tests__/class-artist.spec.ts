@@ -1,5 +1,6 @@
 import * as pintora from '@pintora/core'
 import { stripStartEmptyLines } from '@pintora/test-shared'
+import { renderTextDiagramPlan } from '@pintora/renderer/renderers/ascii/text-plan-renderer'
 import { testDraw, prepareDiagramConfig, traverseGraphicsIR } from '../../__tests__/test-util'
 import { classDiagram, type ClassConf, type ClassIR } from '../index'
 import { RowConfig, __testing } from '../artist'
@@ -74,6 +75,54 @@ describe('class-artist', () => {
     // Verify all relations are parsed correctly
     const diagramIR = result.diagramIR as ClassIR
     expect(diagramIR.relations.length).toBe(4)
+  })
+
+  it('attaches a generic text diagram plan for ascii rendering', () => {
+    const code = stripStartEmptyLines(`
+    classDiagram
+      title: Class ASCII
+      class Fruit {
+        <<interface>>
+        +float sweetness
+        +float getAge()
+      }
+      class Apple
+      Fruit <|-- Apple : extends
+    `)
+    const result = testDraw(code)
+    const plan = result.graphicIR.rendererData?.ascii?.plan
+
+    expect(plan).toBeTruthy()
+    const text = renderTextDiagramPlan(plan!)
+    expect(text).toContain('Class ASCII')
+    expect(text).toContain('Fruit')
+    expect(text).toContain('Apple')
+    expect(text).toContain('extends')
+  })
+
+  it('renders ascii through the parser path with class aliases and endpoint labels', () => {
+    const code = stripStartEmptyLines(`
+    classDiagram
+      class "User Service" as UserService
+      class Customer
+      class Order
+      Customer "1" --> "many" Order : places
+      UserService ..> Order : loads
+    `)
+    const result = testDraw(code)
+    const plan = result.graphicIR.rendererData?.ascii?.plan
+
+    expect(plan).toBeTruthy()
+    const text = renderTextDiagramPlan(plan!)
+    expect(text).toContain('User Service')
+    expect(text).not.toContain('UserService')
+    expect(text).toContain('Customer')
+    expect(text).toContain('Order')
+    expect(text).toContain('1')
+    expect(text).toContain('many')
+    expect(text).toContain('places')
+    expect(text).toContain('loads')
+    expect(text).toMatch(/[╌┆]/)
   })
 
   it('keeps section background stroke while avoiding duplicate top separator line', () => {
