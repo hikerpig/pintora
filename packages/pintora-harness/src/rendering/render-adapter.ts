@@ -1,10 +1,20 @@
-import { diagramRegistry, parseAndDraw } from '@pintora/core'
-import { DIAGRAMS } from '@pintora/diagrams'
-import { render } from '@pintora/renderer'
 import type { RenderOptions, IRenderer } from '@pintora/renderer'
 import { pintoraStandalone, type PintoraConfig, type DeepPartial } from '@pintora/standalone'
-import { CanvasPattern } from 'canvas'
+import { CanvasPattern, createCanvas } from 'canvas'
 import { JSDOM } from 'jsdom'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import * as ts from 'typescript'
+
+type PintoraCoreRuntime = typeof import('@pintora/core')
+type PintoraDiagramsRuntime = typeof import('@pintora/diagrams')
+type PintoraRendererRuntime = typeof import('@pintora/renderer')
+type CommonJsModuleWithCompile = NodeJS.Module & { _compile(code: string, filename: string): void }
+type CanvasWindow = {
+  HTMLCanvasElement: {
+    prototype: HTMLCanvasElement
+  }
+}
 
 const DEFAULT_BACKGROUND = {
   light: '#FFFFFF',
@@ -53,6 +63,71 @@ class GlobalPatcher {
   }
 }
 
+let workspaceEsmHookInstalled = false
+let workspacePackageLibDirs: string[] | undefined
+
+function installWorkspaceEsmRequireHook() {
+  if (workspaceEsmHookInstalled) return
+
+  const defaultJsLoader = require.extensions['.js']
+  workspacePackageLibDirs = ['@pintora/core', '@pintora/diagrams', '@pintora/renderer'].map(packageName => {
+    return path.dirname(require.resolve(packageName))
+  })
+
+  require.extensions['.js'] = (module, filename) => {
+    if (workspacePackageLibDirs?.some(dir => filename.startsWith(dir + path.sep))) {
+      const source = fs.readFileSync(filename, 'utf8')
+      const output = ts.transpileModule(source, {
+        compilerOptions: {
+          target: ts.ScriptTarget.ES2019,
+          module: ts.ModuleKind.CommonJS,
+          esModuleInterop: true,
+          sourceMap: false,
+        },
+        fileName: filename,
+      }).outputText
+      ;(module as CommonJsModuleWithCompile)._compile(output, filename)
+      return
+    }
+
+    defaultJsLoader(module, filename)
+  }
+
+  workspaceEsmHookInstalled = true
+}
+
+function loadPintoraWorkspaceRuntime() {
+  installWorkspaceEsmRequireHook()
+  const core = require('@pintora/core') as PintoraCoreRuntime
+  const diagrams = require('@pintora/diagrams') as PintoraDiagramsRuntime
+  const renderer = require('@pintora/renderer') as PintoraRendererRuntime
+  return { core, diagrams, renderer }
+}
+
+function patchWindowCanvas(window: CanvasWindow) {
+  const prototype = window.HTMLCanvasElement.prototype
+  const descriptor = Object.getOwnPropertyDescriptor(prototype, 'getContext')
+
+  Object.defineProperty(prototype, 'getContext', {
+    configurable: true,
+    value(this: HTMLCanvasElement, contextId: string, ...args: unknown[]) {
+      const self = this as HTMLCanvasElement & { __pintoraHarnessCanvas?: ReturnType<typeof createCanvas> }
+      if (!self.__pintoraHarnessCanvas) {
+        self.__pintoraHarnessCanvas = createCanvas(self.width || 300, self.height || 150)
+      }
+      return (self.__pintoraHarnessCanvas.getContext as (...params: unknown[]) => unknown)(contextId, ...args)
+    },
+  })
+
+  return () => {
+    if (descriptor) {
+      Object.defineProperty(prototype, 'getContext', descriptor)
+    } else {
+      delete (prototype as { getContext?: unknown }).getContext
+    }
+  }
+}
+
 function prepareRender(opts: HarnessRenderOptions, rendererType: RenderOptions['renderer']) {
   const dom = new JSDOM('<!DOCTYPE html><body></body>')
   const document = dom.window.document
@@ -63,6 +138,7 @@ function prepareRender(opts: HarnessRenderOptions, rendererType: RenderOptions['
   patcher.set('window', dom.window as unknown as typeof globalThis.window)
   patcher.set('document', document as unknown as typeof globalThis.document)
   patcher.set('CanvasPattern', CanvasPattern as unknown as typeof globalThis.CanvasPattern)
+  const restoreCanvas = patchWindowCanvas(dom.window)
   ;(dom.window as unknown as { devicePixelRatio: number }).devicePixelRatio = 2
 
   const renderOptions: Pick<RenderOptions, 'renderer'> = { renderer: rendererType }
@@ -97,11 +173,13 @@ function prepareRender(opts: HarnessRenderOptions, rendererType: RenderOptions['
         resolve({
           renderer,
           cleanup() {
+            restoreCanvas()
             patcher.restore()
           },
         })
       },
       onError(error) {
+        restoreCanvas()
         patcher.restore()
         reject(error)
       },
@@ -134,9 +212,11 @@ export async function renderHarnessAscii(opts: HarnessRenderOptions) {
 }
 
 function registerDiagramsForAscii() {
-  Object.keys(DIAGRAMS).forEach(name => {
-    if (diagramRegistry.getDiagram(name)) return
-    diagramRegistry.registerDiagram(name, DIAGRAMS[name as keyof typeof DIAGRAMS])
+  const { core, diagrams } = loadPintoraWorkspaceRuntime()
+
+  Object.keys(diagrams.DIAGRAMS).forEach(name => {
+    if (core.diagramRegistry.getDiagram(name)) return
+    core.diagramRegistry.registerDiagram(name, diagrams.DIAGRAMS[name as keyof typeof diagrams.DIAGRAMS])
   })
 }
 
@@ -150,31 +230,35 @@ function prepareAsciiRender(opts: HarnessRenderOptions) {
   patcher.set('window', dom.window as unknown as typeof globalThis.window)
   patcher.set('document', document as unknown as typeof globalThis.document)
   patcher.set('CanvasPattern', CanvasPattern as unknown as typeof globalThis.CanvasPattern)
+  const restoreCanvas = patchWindowCanvas(dom.window)
   ;(dom.window as unknown as { devicePixelRatio: number }).devicePixelRatio = 2
 
   registerDiagramsForAscii()
 
   return new Promise<{ renderer: IRenderer; cleanup(): void }>((resolve, reject) => {
     try {
-      const drawResult = parseAndDraw(opts.code, {
+      const { core, renderer: rendererRuntime } = loadPintoraWorkspaceRuntime()
+      const drawResult = core.parseAndDraw(opts.code, {
         containerSize: opts.width ? { width: opts.width } : { width: 800 },
         config: opts.pintoraConfig as PintoraConfig,
       })
       if (!drawResult) throw new Error('Failed to parse and draw diagram for ASCII harness render')
 
-      render(drawResult.graphicIR, {
+      rendererRuntime.render(drawResult.graphicIR, {
         container,
         renderer: 'ascii' as RenderOptions['renderer'],
         onRender(renderer) {
           resolve({
             renderer,
             cleanup() {
+              restoreCanvas()
               patcher.restore()
             },
           })
         },
       })
     } catch (error) {
+      restoreCanvas()
       patcher.restore()
       reject(error)
     }
