@@ -48,4 +48,32 @@ describe('runHarnessRenderAscii', () => {
     expect(text).toMatch(/[─│┼┬┴├┤]/)
     expect(plan.ops.some((op: any) => op.type === 'line')).toBe(true)
   })
+
+  it('renders gantt input as visual ASCII', async () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pintora-harness-gantt-ascii-'))
+
+    const result = await runHarnessRenderAscii({
+      cwd: process.cwd(),
+      inputFile: path.join(process.cwd(), 'packages/test-shared/example-files/gantt-1.pintora'),
+      outDir,
+    })
+
+    const text = fs.readFileSync(path.join(outDir, 'render.txt'), 'utf8')
+    const plan = JSON.parse(fs.readFileSync(path.join(outDir, 'plan.json'), 'utf8'))
+
+    expect(result.status).toBe('ok')
+    expect(result.diagramType).toBe('gantt')
+    expect(text).toContain('Gantt example')
+    expect(text).toContain('Develop Prototype')
+    expect(text).toContain('Write grammar')
+    expect(text).toContain('Release')
+    expect(text).toContain('█')
+    expect(text).toContain('◆')
+    expect(text).toContain('┆')
+    expect(plan).toMatchObject({
+      width: expect.any(Number),
+      height: expect.any(Number),
+      ops: expect.any(Array),
+    })
+  })
 })

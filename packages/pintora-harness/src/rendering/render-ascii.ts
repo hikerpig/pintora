@@ -32,5 +32,6 @@ export async function runHarnessRenderAscii(opts: {
 function inferDiagramType(code: string) {
   if (/^\s*erDiagram/m.test(code)) return 'er'
   if (/^\s*sequenceDiagram/m.test(code)) return 'sequence'
+  if (/^\s*gantt/m.test(code)) return 'gantt'
   return 'unknown'
 }
