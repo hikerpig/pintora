@@ -347,6 +347,28 @@ describe('toClassTextDiagramPlan', () => {
     expect(text).toMatch(/[╌┆]/)
   })
 
+  it('keeps class ascii routes stable after shared graph builder migration', () => {
+    const text = textOf(
+      classIr({
+        classes: [classObj('UserService'), classObj('Order'), classObj('客户')],
+        relations: [
+          { left: 'UserService', right: 'Order', relation: Relation.ASSOCIATION, dashed: true, label: 'loads' },
+          { left: '客户', right: 'UserService', relation: Relation.INHERITANCE, reversed: true, label: 'extends' },
+        ],
+      }),
+    )
+
+    expect(text).toContain('UserService')
+    expect(text).toContain('Order')
+    expect(text).toContain('客户')
+    expect(text).toContain('loads')
+    expect(text).toContain('extends')
+    expect(text).toMatch(/[┌┐└┘]/)
+    expect(text).toMatch(/[╌┆]/)
+    expect(text).toMatch(/[△▽◁▷]/)
+    expect(text).not.toMatch(/(?:┆╌{2,}|╌{2,}┆)/)
+  })
+
   it('renders endpoint labels without cropping', () => {
     const text = textOf(
       classIr({

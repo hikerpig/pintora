@@ -56,6 +56,29 @@ describe('class-artist', () => {
     expect(diagramIR.relations[0].label).toBe('places')
   })
 
+  it('keeps svg relation labels and endpoint labels after shared graph migration', () => {
+    const code = stripStartEmptyLines(`
+    classDiagram
+      class Customer
+      class Order
+      Customer "1" --> "many" Order : places
+    `)
+    const result = testDraw(code)
+    const textMarks: string[] = []
+
+    traverseGraphicsIR(result.graphicIR, mark => {
+      if (mark.type === 'text' && mark.attrs?.text) {
+        textMarks.push(String(mark.attrs.text))
+      }
+    })
+
+    expect(textMarks).toContain('Customer')
+    expect(textMarks).toContain('Order')
+    expect(textMarks).toContain('1')
+    expect(textMarks).toContain('many')
+    expect(textMarks).toContain('places')
+  })
+
   it('can draw various relation types', () => {
     const code = stripStartEmptyLines(`
     classDiagram

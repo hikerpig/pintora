@@ -1,26 +1,15 @@
 import type { TextDiagramLineOp } from '@pintora/core'
 import { widthOf } from '../../util/text-diagram'
 import { Relation, type ClassRelation } from '../db'
-import type { ClassAsciiPoint, ClassAsciiRelationEdge, ClassRelationEndpointInfo } from './types'
+import { getClassRelationEndpoints } from '../layout/relation'
+import type { ClassAsciiPoint, ClassAsciiRelationEdge } from './types'
 
 export type EndpointSide = 'left' | 'right' | 'upper' | 'lower'
 
 export function relationEndpoints(
   relation: Pick<ClassRelation, 'left' | 'right' | 'labelLeft' | 'labelRight' | 'reversed'>,
-): ClassRelationEndpointInfo {
-  return relation.reversed
-    ? {
-        sourceId: relation.right,
-        targetId: relation.left,
-        startLabel: relation.labelRight,
-        endLabel: relation.labelLeft,
-      }
-    : {
-        sourceId: relation.left,
-        targetId: relation.right,
-        startLabel: relation.labelLeft,
-        endLabel: relation.labelRight,
-      }
+) {
+  return getClassRelationEndpoints(relation)
 }
 
 export function relationStroke(

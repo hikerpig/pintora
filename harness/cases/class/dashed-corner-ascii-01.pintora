@@ -1,3 +1,3 @@
 classDiagram
   UserService ..> Order : loads
-  User <|-- UserService : extends
+  客户 <|-- UserService : extends

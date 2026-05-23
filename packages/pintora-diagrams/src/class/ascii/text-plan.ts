@@ -1,6 +1,6 @@
 import type { TextDiagramOp, TextDiagramPlan } from '@pintora/core'
 import { DagreWrapper } from '../../util/dagre-wrapper'
-import { createLayoutGraph, type LayoutGraph, type LayoutNode } from '../../util/graph'
+import { type LayoutGraph, type LayoutNode } from '../../util/graph'
 import {
   alignedTextLeft,
   drawRoute,
@@ -15,6 +15,9 @@ import {
 } from '../../util/text-diagram'
 import { defaultConfig, type ClassConf } from '../config'
 import { type ClassIR, type ClassRelation, type TClass } from '../db'
+import { buildClassLayoutGraph } from '../layout/graph-builder'
+import { classRelationDummyId } from '../layout/relation'
+import type { ClassLayoutAdapter, ClassLayoutRelationEdgeData } from '../layout/types'
 import {
   endpointLabelPoint,
   endEndpointSide,
@@ -38,23 +41,9 @@ const ASCII_RANKSEP = 2
 const ASCII_EDGESEP = 2
 const ASCII_VERTICAL_GAP = 2
 
-type ClassAsciiEdgeSegment = 'start' | 'end'
-
-type ClassAsciiDagreEdgeData = {
-  relationIndex: number
-  segment: ClassAsciiEdgeSegment
-  relation: ClassRelation
-  width?: number
-  height?: number
-  points?: ClassAsciiPoint[]
-  labelPoint?: ClassAsciiPoint
-}
+type ClassAsciiDagreEdgeData = ClassLayoutRelationEdgeData
 
 type ClassAsciiLayoutDraft = Omit<ClassAsciiLayout, 'width' | 'height'>
-
-function normalizeLayoutDirection(layoutDirection?: string) {
-  return layoutDirection === 'LR' || layoutDirection === 'RL' || layoutDirection === 'BT' ? layoutDirection : 'TB'
-}
 
 function classDisplayName(classObj: TClass) {
   return classObj.label || classObj.fullName
@@ -104,59 +93,30 @@ function buildClassBox(classObj: TClass): ClassAsciiNodeBox {
   }
 }
 
-function relationDummyId(index: number) {
-  return `class-rel-dummy-${index}`
-}
-
-function setClassNodes(g: LayoutGraph, boxes: ClassAsciiNodeBox[]) {
-  boxes.forEach(box => {
-    g.setNode(box.id, {
-      id: box.id,
-      width: box.width,
-      height: box.height,
-    })
-  })
-}
-
-function setRelationEdges(g: LayoutGraph, relations: ClassRelation[]) {
-  relations.forEach((relation, index) => {
-    const endpoints = relationEndpoints(relation)
-    const dummyId = relationDummyId(index)
-    const edgeLabelWidth = Math.max(widthOf(endpoints.startLabel || ''), widthOf(endpoints.endLabel || ''), 1)
-
-    g.setNode(dummyId, {
-      id: dummyId,
-      width: Math.max(1, widthOf(relation.label || '')),
-      height: 1,
-      isDummy: true,
-    })
-
-    g.setEdge(
-      endpoints.sourceId,
-      dummyId,
-      {
-        relationIndex: index,
-        segment: 'start',
-        relation,
-        width: edgeLabelWidth,
+function createAsciiLayoutAdapter(boxesById: Map<string, ClassAsciiNodeBox>): ClassLayoutAdapter {
+  return {
+    measureClass(classObj) {
+      const box = buildClassBox(classObj)
+      boxesById.set(classObj.fullName, box)
+      return {
+        id: box.id,
+        width: box.width,
+        height: box.height,
+      }
+    },
+    measureRelationLabel(relation) {
+      return relation.label ? { width: Math.max(1, widthOf(relation.label)), height: 1 } : null
+    },
+    measureEndpointLabel(label) {
+      return { width: Math.max(1, widthOf(label)), height: 1 }
+    },
+    makeRelationEdge(_relation, input) {
+      return {
+        width: Math.max(input.endpointLabelSize?.width || 0, input.relationLabelSize?.width || 0, 1),
         height: 1,
-      } satisfies ClassAsciiDagreEdgeData,
-      `class-rel-${index}-start`,
-    )
-
-    g.setEdge(
-      dummyId,
-      endpoints.targetId,
-      {
-        relationIndex: index,
-        segment: 'end',
-        relation,
-        width: edgeLabelWidth,
-        height: 1,
-      } satisfies ClassAsciiDagreEdgeData,
-      `class-rel-${index}-end`,
-    )
-  })
+      }
+    },
+  }
 }
 
 function placeClassBox(box: ClassAsciiNodeBox, node: LayoutNode | undefined): ClassAsciiNodeBox {
@@ -183,7 +143,7 @@ function edgePoints(edge?: ClassAsciiDagreEdgeData) {
 }
 
 function collectRelationSegments(g: LayoutGraph) {
-  const segments = new Map<number, Partial<Record<ClassAsciiEdgeSegment, ClassAsciiDagreEdgeData>>>()
+  const segments = new Map<number, Partial<Record<'start' | 'end', ClassAsciiDagreEdgeData>>>()
   g.edges().forEach(edgeObj => {
     const edge = g.edge(edgeObj) as ClassAsciiDagreEdgeData | undefined
     if (!edge || typeof edge.relationIndex !== 'number') return
@@ -267,8 +227,11 @@ function buildRelationshipEdges(g: LayoutGraph, relations: ClassRelation[], boxe
     const segmentPair = segments.get(index) || {}
     const rawPoints = [...edgePoints(segmentPair.start), ...edgePoints(segmentPair.end)]
     const baseRoute = rawPoints.length >= 2 ? rawPoints : directRoute(source, target)
-    const route = preserveTargetApproach(simplifyRoute(snapRouteEndpoints(manhattanize(baseRoute), source, target)), target)
-    const dummyNode = g.node(relationDummyId(index)) as LayoutNode | undefined
+    const route = preserveTargetApproach(
+      simplifyRoute(snapRouteEndpoints(manhattanize(baseRoute), source, target)),
+      target,
+    )
+    const dummyNode = g.node(classRelationDummyId(index)) as LayoutNode | undefined
     const labelPoint = dummyNode ? roundPoint({ x: dummyNode.x, y: dummyNode.y }) : midpoint(route)
 
     return {
@@ -438,28 +401,23 @@ function normalizeLayout(layout: ClassAsciiLayoutDraft): ClassAsciiLayout {
 
 function buildClassAsciiLayout(ir: ClassIR, options: ClassTextPlanOptions = {}): ClassAsciiLayout {
   const conf = options.conf || defaultConfig
-  const boxes = Object.values(ir.classes).map(buildClassBox)
-  const g = createLayoutGraph({
-    multigraph: true,
-    directed: true,
-    compound: false,
-  })
-    .setGraph({
-      rankdir: normalizeLayoutDirection(conf.layoutDirection),
+  const boxesByIdBeforeLayout = new Map<string, ClassAsciiNodeBox>()
+  const adapter = createAsciiLayoutAdapter(boxesByIdBeforeLayout)
+  const { graph: g } = buildClassLayoutGraph(
+    ir,
+    {
+      layoutDirection: conf.layoutDirection,
       nodesep: ASCII_NODESEP,
       ranksep: ASCII_RANKSEP,
       edgesep: ASCII_EDGESEP,
-      splines: 'ortho',
-      avoid_label_on_border: true,
-    })
-    .setDefaultEdgeLabel(() => ({}))
-
-  setClassNodes(g, boxes)
-  setRelationEdges(g, ir.relations)
+      edgeType: 'ortho',
+    },
+    adapter,
+  )
 
   new DagreWrapper(g).doLayout()
 
-  const nodes = boxes
+  const nodes = Array.from(boxesByIdBeforeLayout.values())
     .map(box => placeClassBox(box, g.node(box.id) as LayoutNode | undefined))
     .sort((a, b) => a.top - b.top || a.left - b.left)
   const boxesById = new Map(nodes.map(node => [node.id, node]))

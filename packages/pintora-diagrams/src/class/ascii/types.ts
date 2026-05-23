@@ -1,4 +1,4 @@
-import type { ClassRelation, Relation, TClass } from '../db'
+import type { Relation, TClass } from '../db'
 
 export type ClassAsciiPoint = { x: number; y: number }
 
@@ -37,12 +37,3 @@ export type ClassAsciiLayout = {
   nodes: ClassAsciiNodeBox[]
   relationships: ClassAsciiRelationEdge[]
 }
-
-export type ClassRelationEndpointInfo = {
-  sourceId: string
-  targetId: string
-  startLabel?: string
-  endLabel?: string
-}
-
-export type ClassAsciiRelationInput = Pick<ClassRelation, 'left' | 'right' | 'labelLeft' | 'labelRight' | 'reversed'>

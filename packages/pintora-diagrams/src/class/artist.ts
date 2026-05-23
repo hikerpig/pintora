@@ -26,20 +26,16 @@ import type { EnhancedConf } from '../util/config'
 import { DagreWrapper } from '../util/dagre-wrapper'
 import { setDevGlobal } from '../util/env'
 import { getFontConfig } from '../util/font-config'
-import {
-  BaseEdgeData,
-  createLayoutGraph,
-  getGraphSplinesOption,
-  LayoutEdgeOption,
-  LayoutGraph,
-  LayoutNode,
-} from '../util/graph'
+import { BaseEdgeData, LayoutGraph, LayoutNode } from '../util/graph'
 import { getPointsCurvePath, getPointsLinearPath } from '../util/line-util'
 import { makeBounds, positionGroupContents, tryExpandBounds } from '../util/mark-positioner'
 import { ClassConf, getConf } from './config'
 import { ClassIR, ClassRelation, Note, Relation, TClass } from './db'
 import { BaseArtist } from '../util/base-artist'
 import { toClassTextDiagramPlan } from './ascii'
+import { buildClassLayoutGraph } from './layout/graph-builder'
+import { getClassRelationEndpoints } from './layout/relation'
+import type { ClassLayoutAdapter, ClassLayoutEdgeSegment, ClassLayoutSize } from './layout/types'
 
 class ClassArtist extends BaseArtist<ClassIR, ClassConf> {
   customDraw(ir, config, opts) {
@@ -95,39 +91,31 @@ class ClassDiagramDraw {
   theme: ITheme
   fontConfig: IFont
   protected elementBounds = makeBounds()
-  /** Track edge count between node pairs to handle multiple edges */
-  protected edgeCountMap = new Map<string, number>()
+  protected endpointLabelMarks = new Map<number, { start?: Text; end?: Text }>()
 
   constructor(
     public ir: ClassIR,
     public conf: EnhancedConf<ClassConf>,
   ) {
-    const g = createLayoutGraph({
-      multigraph: true,
-      directed: true,
-      compound: true,
-    }).setGraph({
-      nodesep: conf.nodesep,
-      edgesep: conf.edgesep,
-      ranksep: conf.ranksep,
-      splines: getGraphSplinesOption(conf.edgeType),
-      avoid_label_on_border: true,
-    })
-    this.dagreWrapper = new DagreWrapper(g)
     this.theme = this.conf.themeConfig.themeVariables
     this.fontConfig = getFontConfig(this.conf)
   }
 
   drawTo(rootMark: Group) {
     this.rootMark = rootMark
-    for (const classObj of Object.values(this.ir.classes)) {
-      this.drawClass(classObj)
-    }
-
+    const { graph: g } = buildClassLayoutGraph(
+      this.ir,
+      {
+        layoutDirection: this.conf.layoutDirection,
+        nodesep: this.conf.nodesep,
+        edgesep: this.conf.edgesep,
+        ranksep: this.conf.ranksep,
+        edgeType: this.conf.edgeType,
+      },
+      this.createSvgLayoutAdapter(),
+    )
+    this.dagreWrapper = new DagreWrapper(g)
     rootMark.children.push(this.relationGroupMark)
-    for (const relation of this.ir.relations) {
-      this.drawRelation(relation)
-    }
 
     for (const note of this.ir.notes) {
       this.drawNote(note)
@@ -143,11 +131,23 @@ class ClassDiagramDraw {
     }
   }
 
-  /**
-   * Draw one class
-   */
-  protected drawClass(classObj: TClass) {
-    const markBuilder = new EntityMarkBuilder(this.dagreWrapper.g, this.conf)
+  private textSize(text?: string): TSize | null {
+    if (!text) return null
+    return calculateTextDimensions(text, this.fontConfig)
+  }
+
+  private createSvgLayoutAdapter(): ClassLayoutAdapter {
+    return {
+      measureClass: classObj => this.measureSvgClass(classObj),
+      measureRelationLabel: relation => this.textSize(relation.label),
+      measureEndpointLabel: label => calculateTextDimensions(label, this.fontConfig),
+      makeRelationDummyNode: (relation, input) => this.makeSvgRelationDummyNode(relation, input.labelSize),
+      makeRelationEdge: (relation, input) => this.makeSvgRelationEdge(relation, input.index, input.segment),
+    }
+  }
+
+  private measureSvgClass(classObj: TClass) {
+    const markBuilder = new EntityMarkBuilder(null, this.conf)
     markBuilder.addHeader(classObj.fullName, classObj.annotation)
     this.markBuilder = markBuilder
     markBuilder.group.itemId = classObj.itemId
@@ -169,183 +169,112 @@ class ClassDiagramDraw {
 
     this.rootMark.children.push(markBuilder.group)
 
-    const g = this.dagreWrapper.g
-
     const entitySize = markBuilder.getSize()
-    g.setNode(classObj.fullName, {
+    return {
       id: classObj.fullName,
       ...entitySize,
       onLayout(data) {
-        // console.log('onLayout', data)
         markBuilder.onLayout(data)
       },
-    })
+    }
   }
 
-  protected drawRelation(r: ClassRelation) {
-    const g = this.dagreWrapper.g
-    const { conf, relationGroupMark, fontConfig } = this
-
-    let labelDims: TSize
-
-    const startNodeId = r.reversed ? r.right : r.left
-    const endNodeId = r.reversed ? r.left : r.right
-
-    // Track edge count between this node pair
-    const edgeKey = `${startNodeId}--${endNodeId}`
-    const edgeIndex = this.edgeCountMap.get(edgeKey) || 0
-    this.edgeCountMap.set(edgeKey, edgeIndex + 1)
-
-    // Calculate label dimensions
-    if (r.label) {
-      labelDims = calculateTextDimensions(r.label, fontConfig)
-    }
-    const leftLabelDims = r.labelLeft ? calculateTextDimensions(r.labelLeft, fontConfig) : null
-    const rightLabelDims = r.labelRight ? calculateTextDimensions(r.labelRight, fontConfig) : null
-
-    // Create label marks for multiplicity labels
-    let leftLabelMark: Text
-    let rightLabelMark: Text
-    if (r.labelLeft) {
-      leftLabelMark = makeMark('text', {
-        text: r.labelLeft,
-        fill: conf.relationLineColor,
-        class: 'class__label',
-        ...fontConfig,
-      })
-      relationGroupMark.children.push(leftLabelMark)
-    }
-    if (r.labelRight) {
-      rightLabelMark = makeMark('text', {
-        text: r.labelRight,
-        fill: conf.relationLineColor,
-        class: 'class__label',
-        ...fontConfig,
-      })
-      relationGroupMark.children.push(rightLabelMark)
-    }
-    const startLabelMark = r.reversed ? rightLabelMark : leftLabelMark
-    const endLabelMark = r.reversed ? leftLabelMark : rightLabelMark
-
-    const startLabelDims = r.labelLeft ? leftLabelDims : rightLabelDims
-    const endLabelDims = r.labelLeft ? rightLabelDims : leftLabelDims
-
-    // Use edge index as the edge name to support multiple edges between same nodes
-    const edgeName = `edge_${edgeIndex}`
-
-    // Calculate minlen based on labelLeft and labelRight heights
-    let minlenLeft = 1
-    if (r.labelLeft) {
-      minlenLeft += Math.ceil(leftLabelDims.height / conf.ranksep)
-    }
-    let minlenRight = 1
-    if (r.labelRight) {
-      minlenRight += Math.ceil(rightLabelDims.height / conf.ranksep)
-    }
-
-    // Always use a dummy node in the middle to ensure consistent layout
-    // This helps dagre to properly separate multiple edges between the same nodes
-    const dummyNodeId = `dummy_${edgeKey}_${edgeIndex}`
-
-    // Calculate dummy node size based on label
-    const dummyWidth = r.label ? labelDims.width + DUMMY_NODE_PADDING.width : DUMMY_NODE_SIZE
-    const dummyHeight = r.label ? labelDims.height + DUMMY_NODE_PADDING.height : DUMMY_NODE_SIZE
-
-    g.setNode(dummyNodeId, {
-      width: dummyWidth,
-      height: dummyHeight,
+  private makeSvgRelationDummyNode(relation: ClassRelation, labelSize: ClassLayoutSize | null) {
+    return {
+      width: labelSize ? labelSize.width + DUMMY_NODE_PADDING.width : DUMMY_NODE_SIZE,
+      height: labelSize ? labelSize.height + DUMMY_NODE_PADDING.height : DUMMY_NODE_SIZE,
       isDummy: true,
       onLayout: (data: LayoutNode) => {
-        // Draw the relation label at the dummy node position
-        if (r.label) {
-          const relText = makeMark(
-            'text',
-            {
-              text: r.label,
-              fill: conf.relationTextColor,
-              textAlign: 'center',
-              textBaseline: 'middle',
-              x: data.x,
-              y: data.y,
-              ...fontConfig,
-            },
-            { class: 'class__rel-text' },
-          )
-          const relTextBg = makeLabelBg(
-            labelDims,
-            { x: data.x, y: data.y },
-            {
-              fill: conf.labelBackground,
-            },
-          )
-          const labelBounds = calcBound([relTextBg])
-          tryExpandBounds(this.elementBounds, labelBounds)
-          relationGroupMark.children.push(relTextBg, relText)
-        }
+        if (!relation.label || !labelSize) return
+        const relText = makeMark(
+          'text',
+          {
+            text: relation.label,
+            fill: this.conf.relationTextColor,
+            textAlign: 'center',
+            textBaseline: 'middle',
+            x: data.x,
+            y: data.y,
+            ...this.fontConfig,
+          },
+          { class: 'class__rel-text' },
+        )
+        const relTextBg = makeLabelBg(labelSize, { x: data.x, y: data.y }, { fill: this.conf.labelBackground })
+        const labelBounds = calcBound([relTextBg])
+        tryExpandBounds(this.elementBounds, labelBounds)
+        this.relationGroupMark.children.push(relTextBg, relText)
       },
+    }
+  }
+
+  private makeSvgRelationEdge(relation: ClassRelation, index: number, segment: ClassLayoutEdgeSegment) {
+    const endpoints = getClassRelationEndpoints(relation)
+    const startLabelSize = this.textSize(endpoints.startLabel)
+    const endLabelSize = this.textSize(endpoints.endLabel)
+    const relationLabelSize = this.textSize(relation.label)
+    const edgeSpaceWidth = Math.max(startLabelSize?.width || 0, endLabelSize?.width || 0, relationLabelSize?.width || 0)
+    const endpointLabelSize = segment === 'start' ? startLabelSize : endLabelSize
+    const minlen = endpointLabelSize ? 1 + Math.ceil(endpointLabelSize.height / this.conf.ranksep) : 1
+
+    return {
+      minlen,
+      width: edgeSpaceWidth,
+      onLayout: (data: BaseEdgeData) => {
+        const lineMark = this.createEdgeLineMark(data, relation.dashed)
+        this.relationGroupMark.children.push(lineMark)
+
+        if (segment === 'end') {
+          this.drawSvgRelationArrow(data, relation)
+        }
+
+        this.positionEndpointLabel(index, segment, data)
+      },
+    }
+  }
+
+  private getEndpointLabelMark(relationIndex: number, segment: ClassLayoutEdgeSegment, label?: string) {
+    if (!label) return undefined
+    const state = this.endpointLabelMarks.get(relationIndex) || {}
+    const existing = state[segment]
+    if (existing) return existing
+
+    const mark = makeMark('text', {
+      text: label,
+      fill: this.conf.relationLineColor,
+      class: 'class__label',
+      ...this.fontConfig,
     })
+    this.relationGroupMark.children.push(mark)
+    state[segment] = mark
+    this.endpointLabelMarks.set(relationIndex, state)
+    return mark
+  }
 
-    const edgeSpaceWidth = Math.max(startLabelDims?.width || 0, endLabelDims?.width || 0, labelDims?.width || 0)
-    const SIDE_LABEL_X_OFFSET = 5
+  private positionEndpointLabel(relationIndex: number, segment: ClassLayoutEdgeSegment, data: BaseEdgeData) {
+    const relation = this.ir.relations[relationIndex]
+    const endpoints = getClassRelationEndpoints(relation)
+    const label = segment === 'start' ? endpoints.startLabel : endpoints.endLabel
+    const labelMark = this.getEndpointLabelMark(relationIndex, segment, label)
+    if (!labelMark || data.points.length < 2) return
 
-    // Create two edges: start -> dummy -> end
-    // First edge: start -> dummy
-    this.createEdgeSegment(
-      startNodeId,
-      dummyNodeId,
-      minlenLeft,
-      (data: BaseEdgeData) => {
-        const lineMark = this.createEdgeLineMark(data, r.dashed)
-        relationGroupMark.children.push(lineMark)
+    const pointIndex = segment === 'start' ? 2 : data.points.length - 2
+    const anchor = data.points[pointIndex] || data.points[data.points.length - 1]
+    safeAssign(labelMark.attrs, movePointPosition(anchor, { x: 5, y: 0 }))
+    const labelBounds = calcTextBound(labelMark, this.fontConfig)
+    tryExpandBounds(this.elementBounds, labelBounds)
+  }
 
-        // Draw start label beside the first segment
-        if (startLabelMark && data.points.length >= 2) {
-          const startIntersectionPoint = data.points[2]
-          safeAssign(startLabelMark.attrs, movePointPosition(startIntersectionPoint, { x: SIDE_LABEL_X_OFFSET, y: 0 }))
-          const labelBounds = calcTextBound(startLabelMark, fontConfig)
-          tryExpandBounds(this.elementBounds, labelBounds)
-        }
-      },
-      `${edgeName}_1`,
-      {
-        width: edgeSpaceWidth,
-      },
-    )
-
-    // Second edge: dummy -> end
-    this.createEdgeSegment(
-      dummyNodeId,
-      endNodeId,
-      minlenRight,
-      (data: BaseEdgeData) => {
-        const lineMark = this.createEdgeLineMark(data, r.dashed)
-        relationGroupMark.children.push(lineMark)
-
-        const lastPoint = data.points[data.points.length - 1]
-        const pointsForDirection = data.points.slice(-2)
-        const arrowRad = calcDirection.apply(null, pointsForDirection)
-        const arrowHeadType: ArrowType = RELATION_TO_ARROW_TYPE[r.relation]
-        if (arrowHeadType) {
-          const arrowMark = drawArrowTo(lastPoint, ARROW_SIZE, arrowRad, {
-            color: conf.relationLineColor,
-            type: arrowHeadType,
-          })
-          relationGroupMark.children.push(arrowMark)
-        }
-
-        // Draw end label beside the last segment
-        if (endLabelMark && data.points.length >= 2) {
-          const endIntersectionPoint = data.points[data.points.length - 2]
-          safeAssign(endLabelMark.attrs, movePointPosition(endIntersectionPoint, { x: SIDE_LABEL_X_OFFSET, y: 0 }))
-          const labelBounds = calcTextBound(endLabelMark, fontConfig)
-          tryExpandBounds(this.elementBounds, labelBounds)
-        }
-      },
-      `${edgeName}_2`,
-      {
-        width: edgeSpaceWidth,
-      },
-    )
+  private drawSvgRelationArrow(data: BaseEdgeData, relation: ClassRelation) {
+    const lastPoint = data.points[data.points.length - 1]
+    const pointsForDirection = data.points.slice(-2)
+    const arrowRad = calcDirection.apply(null, pointsForDirection)
+    const arrowHeadType: ArrowType = RELATION_TO_ARROW_TYPE[relation.relation]
+    if (!arrowHeadType) return
+    const arrowMark = drawArrowTo(lastPoint, ARROW_SIZE, arrowRad, {
+      color: this.conf.relationLineColor,
+      type: arrowHeadType,
+    })
+    this.relationGroupMark.children.push(arrowMark)
   }
 
   /** Creates a line mark for an edge segment */
@@ -362,18 +291,6 @@ class ClassDiagramDraw {
       },
       { class: 'class__rel-line' },
     )
-  }
-
-  /** Creates an edge segment with its layout callback */
-  private createEdgeSegment(
-    sourceId: string,
-    targetId: string,
-    minlen: number,
-    onLayout: (data: BaseEdgeData) => void,
-    edgeName: string,
-    extraOptions: Partial<LayoutEdgeOption>,
-  ) {
-    this.dagreWrapper.g.setEdge(sourceId, targetId, { minlen, onLayout, ...extraOptions }, edgeName)
   }
 
   protected drawNote(note: Note) {
@@ -701,7 +618,7 @@ class EntityMarkBuilder {
   private layoutCache?: EntityLayout
 
   constructor(
-    public g: LayoutGraph,
+    public g: LayoutGraph | null,
     public conf: ClassConf,
   ) {}
 
