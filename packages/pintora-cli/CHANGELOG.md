@@ -1,5 +1,16 @@
 # Change Log
 
+## 0.8.2
+
+### Patch Changes
+
+- 50ae88f: Bump canvas to 3.2.3 so the CLI can install and render on Node.js 26
+- 054d553: feat: Unify color semantics for lines and borders
+- b7ca9ec: add pintora-harness for testing ai work
+- Updated dependencies [054d553]
+- Updated dependencies [645c2b6]
+  - @pintora/standalone@0.8.2
+
 ## 0.8.1
 
 ### Patch Changes
