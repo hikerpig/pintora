@@ -1,5 +1,19 @@
 # Change Log
 
+## 0.8.3
+
+### Patch Changes
+
+- 3d0190d: fix(diagrams): [classDiagram] names, labels and note text that contain `subgraph`, `classDiagram` or a placement like `top of` (e.g. `subgraphs`, `top offers`, `drawn left of the canvas`) no longer fail to parse
+- 054d553: feat: Unify color semantics for lines and borders
+- 68104d0: fix(diagrams): [componentDiagram] an empty group no longer produces NaN geometry
+- ca9a150: fix(diagrams): [erDiagram] entity, attribute and role names that contain `inherit` (e.g. `inheritance_log`, `disinherited`) no longer fail to parse
+- 7b0f03a: fix(diagrams): [gantt] task labels that contain a keyword like `title` or `section` (e.g. `Intersection work`) no longer fail to parse
+- 054d553: fix: improve diagram title visibility in dark theme
+- a87dcae: fix(diagrams): [sequenceDiagram] empty loop/opt/alt/par block no longer produces NaN geometry
+- 7b59170: fix(diagrams): [sequenceDiagram] a multiline `@start_note over` no longer adds extra participants like ` A`, and no longer crashes when it names only one participant
+- 84003ef: fix(diagrams): [sequenceDiagram] participant names that contain `over`, `left of` or `right of` (e.g. `Rover`) no longer fail to parse
+
 ## 0.8.2
 
 ### Patch Changes
