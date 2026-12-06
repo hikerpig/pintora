@@ -1,3 +1,5 @@
+import { stringCellWidth } from '@pintora/core'
+
 export type TextDiagramPoint = { x: number; y: number }
 type TextDiagramOp = import('@pintora/core').TextDiagramOp
 type TextDiagramLineOp = import('@pintora/core').TextDiagramLineOp
@@ -10,7 +12,7 @@ export type TextDiagramBox = {
 }
 
 export function widthOf(text: string) {
-  return Array.from(text).reduce((sum, ch) => sum + (ch.charCodeAt(0) > 255 ? 2 : 1), 0)
+  return stringCellWidth(text)
 }
 
 export function textOp(x: number, y: number, text: string, align?: 'left' | 'center' | 'right'): TextDiagramOp {
@@ -53,7 +55,7 @@ export function measureTextDiagramOps(ops: TextDiagramOp[], fallbackWidth = 1) {
       const left = alignedTextLeft(op.x, op.text, op.align)
       width = Math.max(width, left + widthOf(op.text))
       height = Math.max(height, op.y + 1)
-    } else if (op.type === 'rect' || op.type === 'fill') {
+    } else if (op.type === 'box' || op.type === 'rect' || op.type === 'fill') {
       width = Math.max(width, op.x + op.width)
       height = Math.max(height, op.y + op.height)
     } else {
@@ -173,6 +175,14 @@ export function drawRoute(
 export function translateTextDiagramOps(ops: TextDiagramOp[], dx: number, dy: number): TextDiagramOp[] {
   return ops.map(op => {
     if (op.type === 'text') return { ...op, x: op.x + dx, y: op.y + dy }
+    if (op.type === 'box') {
+      return {
+        ...op,
+        x: op.x + dx,
+        y: op.y + dy,
+        ...(op.dividers ? { dividers: op.dividers.map(d => d + dy) } : {}),
+      }
+    }
     if (op.type === 'rect' || op.type === 'fill') return { ...op, x: op.x + dx, y: op.y + dy }
     return {
       ...op,

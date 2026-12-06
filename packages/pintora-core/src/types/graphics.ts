@@ -2,14 +2,55 @@ import { mat3 } from '@antv/matrix-util'
 
 export type Mark = Group | Rect | Circle | Ellipse | Text | Line | PolyLine | Polygon | Marker | Path | GSymbol
 
+export type TextCharset = 'unicode' | 'ascii'
+
+export interface TextRendererConfig {
+  charset: TextCharset
+  maxWidth?: number
+}
+
 export type TextDiagramPoint = {
   x: number
   y: number
 }
 
+export type TextDiagramLayer = 'bg' | 'edge' | 'node' | 'overlay'
+
 export type TextDiagramStroke = 'solid' | 'dashed'
 
+export type TextBoxCornerStyle = 'sharp' | 'round' | 'sloped'
+
+export type TextEndpointMarker =
+  | 'none'
+  | 'arrow'
+  | 'open-arrow'
+  | 'triangle'
+  | 'diamond'
+  | 'open-diamond'
+  | 'cross'
+  | 'circle'
+  | 'er-one'
+  | 'er-zero-one'
+  | 'er-many'
+  | 'er-zero-many'
+
+/**
+ * @deprecated Temporary v1 bridge; use TextEndpointMarker instead.
+ */
 export type TextDiagramArrowHead = 'none' | 'filled' | 'open'
+
+export type TextDiagramBoxOp = {
+  type: 'box'
+  x: number
+  y: number
+  width: number
+  height: number
+  stroke?: TextDiagramStroke
+  cornerStyle?: TextBoxCornerStyle
+  opaque?: boolean
+  dividers?: number[]
+  layer?: TextDiagramLayer
+}
 
 export type TextDiagramTextOp = {
   type: 'text'
@@ -17,6 +58,7 @@ export type TextDiagramTextOp = {
   y: number
   text: string
   align?: 'left' | 'center' | 'right'
+  layer?: TextDiagramLayer
 }
 
 export type TextDiagramLineOp = {
@@ -24,10 +66,18 @@ export type TextDiagramLineOp = {
   from: TextDiagramPoint
   to: TextDiagramPoint
   stroke?: TextDiagramStroke
+  startMarker?: TextEndpointMarker
+  endMarker?: TextEndpointMarker
+  layer?: TextDiagramLayer
+  /** @deprecated Temporary v1 bridge; use startMarker instead. */
   startHead?: TextDiagramArrowHead
+  /** @deprecated Temporary v1 bridge; use endMarker instead. */
   endHead?: TextDiagramArrowHead
 }
 
+/**
+ * @deprecated Temporary v1 bridge; use TextDiagramBoxOp instead.
+ */
 export type TextDiagramRectOp = {
   type: 'rect'
   x: number
@@ -35,6 +85,7 @@ export type TextDiagramRectOp = {
   width: number
   height: number
   stroke?: TextDiagramStroke
+  layer?: TextDiagramLayer
 }
 
 export type TextDiagramFillOp = {
@@ -44,9 +95,15 @@ export type TextDiagramFillOp = {
   width: number
   height: number
   char: string
+  layer?: TextDiagramLayer
 }
 
-export type TextDiagramOp = TextDiagramTextOp | TextDiagramLineOp | TextDiagramRectOp | TextDiagramFillOp
+export type TextDiagramOp =
+  | TextDiagramBoxOp
+  | TextDiagramTextOp
+  | TextDiagramLineOp
+  | TextDiagramRectOp
+  | TextDiagramFillOp
 
 export type TextDiagramPlan = {
   width: number

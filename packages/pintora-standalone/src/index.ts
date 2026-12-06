@@ -14,6 +14,8 @@ import {
   themeRegistry,
   symbolRegistry,
   parseAndDraw,
+  parseAndDrawText,
+  renderToText,
   util,
 } from '@pintora/core'
 export * from '@pintora/core'
@@ -77,6 +79,8 @@ export type PintoraStandalone = {
   themeRegistry: typeof themeRegistry
   symbolRegistry: typeof symbolRegistry
   parseAndDraw: typeof parseAndDraw
+  parseAndDrawText: typeof parseAndDrawText
+  renderToText: typeof renderToText
   util: typeof util
 }
 
@@ -250,6 +254,8 @@ const pintoraStandalone: PintoraStandalone = {
   themeRegistry,
   symbolRegistry,
   parseAndDraw,
+  parseAndDrawText,
+  renderToText,
   util,
 }
 

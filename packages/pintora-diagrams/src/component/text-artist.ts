@@ -1,0 +1,82 @@
+import type { IDiagramTextArtist, TextArtistOptions, TextDiagramPlan } from '@pintora/core'
+import { compileGraphSceneToTextPlan } from '../util/graph-scene'
+import type { GraphScene, GraphSceneEdge, GraphSceneNode } from '../util/graph-scene'
+import { ComponentConf, getConf } from './config'
+import { ComponentDiagramIR, LineType } from './db'
+
+const COMPONENT_LINE_STYLE: Record<LineType, { stroke: 'solid' | 'dashed'; hasArrow: boolean }> = {
+  [LineType.SOLID_ARROW]: { stroke: 'solid', hasArrow: true },
+  [LineType.DOTTED_ARROW]: { stroke: 'dashed', hasArrow: true },
+  [LineType.STRAIGHT]: { stroke: 'solid', hasArrow: false },
+  [LineType.DOTTED]: { stroke: 'dashed', hasArrow: false },
+}
+
+export function componentIRToGraphScene(ir: ComponentDiagramIR, _conf: ComponentConf): GraphScene {
+  const nodes: GraphSceneNode[] = []
+
+  for (const group of Object.values(ir.groups)) {
+    const label = group.label || group.name
+    const sublabel = group.groupType ? `[${group.groupType}]` : undefined
+    nodes.push({
+      kind: 'group',
+      id: group.name,
+      parentId: group.parent,
+      label,
+      sublabel,
+      stroke: 'dashed',
+    })
+  }
+
+  for (const comp of Object.values(ir.components)) {
+    const label = comp.label || comp.name
+    nodes.push({
+      kind: 'box',
+      id: comp.name,
+      parentId: comp.parent,
+      lines: label.split('\n'),
+    })
+  }
+
+  for (const interf of Object.values(ir.interfaces)) {
+    const label = interf.label || interf.name
+    nodes.push({
+      kind: 'box',
+      id: interf.name,
+      parentId: interf.parent,
+      lines: [`() ${label}`],
+      borderless: true,
+    })
+  }
+
+  const edges: GraphSceneEdge[] = ir.relationships.map((rel, idx) => {
+    const style = COMPONENT_LINE_STYLE[rel.line.lineType]
+    const isReversed = Boolean(rel.line.isReversed)
+    return {
+      id: `comp-rel-${idx}`,
+      from: rel.from.name,
+      to: rel.to.name,
+      stroke: style.stroke,
+      startMarker: style.hasArrow && isReversed ? 'arrow' : undefined,
+      endMarker: style.hasArrow && !isReversed ? 'arrow' : undefined,
+      label: rel.message || undefined,
+    }
+  })
+
+  return {
+    title: ir.title,
+    direction: 'TB',
+    nodes,
+    notes: [],
+    edges,
+  }
+}
+
+export const componentTextArtist: IDiagramTextArtist<ComponentDiagramIR, ComponentConf> = {
+  drawText(ir: ComponentDiagramIR, config?: ComponentConf, opts?: TextArtistOptions): TextDiagramPlan {
+    const conf = getConf(ir, config)
+    const scene = componentIRToGraphScene(ir, conf)
+    return compileGraphSceneToTextPlan(scene, opts)
+  },
+}
+
+export default componentTextArtist

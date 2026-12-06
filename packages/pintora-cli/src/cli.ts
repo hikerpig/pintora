@@ -1,4 +1,4 @@
-import type { PintoraConfig } from '@pintora/standalone'
+import type { PintoraConfig, TextCharset } from '@pintora/standalone'
 import consola from 'consola'
 import * as fs from 'node:fs'
 import * as mime from 'mime-types'
@@ -27,9 +27,9 @@ type CliRenderArgs = {
   backgroundColor?: string
   theme?: string
   width?: number
+  charset?: TextCharset
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-expressions
 const parser = yargs
   .exitProcess(false)
   .strictCommands()
@@ -64,6 +64,10 @@ const parser = yargs
         alias: 'w',
         describe: 'Width of output image',
       },
+      charset: {
+        choices: ['unicode', 'ascii'] as const,
+        describe: 'Character set for plain-text (.txt) output',
+      },
       // config: {
       //   alias: 'c',
       //   describe: 'Config file path',
@@ -95,7 +99,8 @@ async function handleRenderCommand(args: CliRenderArgs) {
   const code = fs.readFileSync(path.resolve(CWD, args.input)).toString()
 
   const outputFilename = path.basename(args.output)
-  const mimeType = mime.contentType(outputFilename)
+  const rawMimeType = mime.contentType(outputFilename)
+  const mimeType = rawMimeType ? rawMimeType.split(';')[0].trim() : false
   if (!(mimeType && SUPPORTED_MIME_TYPES.includes(mimeType))) {
     const ext = path.extname(args.output)
     const supportedExts = SUPPORTED_MIME_TYPES.map(t => {
@@ -123,6 +128,7 @@ async function handleRenderCommand(args: CliRenderArgs) {
       backgroundColor: args.backgroundColor || config.backgroundColor,
       pintoraConfig,
       width: args.width,
+      charset: args.charset,
       renderInSubprocess: false,
     })
     if (!buf) {

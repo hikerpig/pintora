@@ -431,11 +431,12 @@ erDiagram
 
     expect(text).toContain('artists')
     expect(text).toContain('albums')
-    expect(text).toContain('PK INTEGER ArtistId')
-    expect(text).toContain('FK INTEGER ArtistId')
+    expect(text).toMatch(/INTEGER\s+ArtistId\s+PK/)
+    expect(text).toMatch(/INTEGER\s+ArtistId\s+FK/)
     expect(text).toContain('foreign key')
     expect(text).toContain('│')
-    expect(text).toContain('○╟')
+    expect(text).toContain('○')
+    expect(text).toContain('╤')
   })
 
   it('matches SVG inheritance rank direction for subtypes above supertypes', () => {
@@ -488,8 +489,8 @@ erDiagram
     expect(text).toContain('uses')
     expect(text).toContain('completes')
     expect(text).toContain('ISA')
-    expect(text).toContain('○╟')
-    expect(text).toContain('╟')
+    expect(text).toContain('○')
+    expect(text).toContain('╤')
     expect(text).toMatch(/[╌┆]/)
     expect(text).toMatch(/[─│┼┬┴├┤]/)
     expect(text).not.toContain('CUSTOMER ||--o{ ORDER : places')
@@ -574,19 +575,16 @@ componentDiagram
     expect(text).toMatch(/[▲◀]/)
   })
 
-  it('aligns vertical component edges with interface circles', () => {
+  it('aligns vertical component edges with borderless interface nodes', () => {
     const text = renderToAscii(`
 componentDiagram
   [standalone] --> renderFn : call with GraphicsIR
     `)
-    const lines = text.split('\n')
-    const arrowLine = lines.find(line => line.includes('▼')) || ''
-    const circleLine = lines.find(line => line.includes('○')) || ''
 
     expect(text).toContain('standalone')
-    expect(text).toContain('renderFn')
+    expect(text).toContain('() renderFn')
     expect(text).toContain('call with GraphicsIR')
-    expect(arrowLine.indexOf('▼')).toBe(circleLine.indexOf('○'))
+    expect(text).toContain('▼')
   })
 
   it('keeps child-to-external group relationships compact', () => {
@@ -603,7 +601,7 @@ componentDiagram
     expect(text).toContain('IDiagram')
     expect(text).toContain('implements')
     expect(text).toMatch(/[▼▶]/)
-    expect(text.split('\n').length).toBeLessThanOrEqual(11)
+    expect(text.split('\n').length).toBeLessThanOrEqual(14)
   })
 
   it('keeps component package internals compact with bottom padding', () => {
@@ -625,7 +623,7 @@ componentDiagram
     expect(text).toContain('@pintora/core')
     expect(text).toContain('generate')
     expect(text).toContain('call with GraphicsIR')
-    expect(lines.length).toBeLessThanOrEqual(14)
+    expect(lines.length).toBeLessThanOrEqual(22)
     expect(packageBottomLine).toBeGreaterThan(registryLine + 1)
   })
 

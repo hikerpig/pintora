@@ -29,6 +29,7 @@ import { TRANSFORM_GRAPH } from '../util/mark-positioner'
 import { getTextDimensionsInPresicion } from '../util/text'
 import { drawNodeShape } from './artist/draw-node'
 import { StyleContext } from './artist/style-context'
+import { StyleContexts } from './style-contexts'
 import { DEFAULT_LINE_WIDTH, BOLD_LINE_WIDTH, DASHED_LINE_DASH, DOTTED_LINE_DASH } from './artist/const'
 import { DOTConf, getConf } from './config'
 import {
@@ -40,30 +41,9 @@ import {
   NodeAttrs,
   EdgeAttrs,
   GraphAttrs,
-  AttrsCollection,
   DOTArrowType,
   Stmt,
 } from './db'
-
-class StyleContexts {
-  node = new StyleContext<NodeAttrs>()
-  edge = new StyleContext<EdgeAttrs>()
-  graph = new StyleContext<GraphAttrs>()
-
-  spawn() {
-    const childContexts = new StyleContexts()
-    childContexts.node.setParent(this.node)
-    childContexts.edge.setParent(this.edge)
-    childContexts.graph.setParent(this.graph)
-    return childContexts
-  }
-
-  update(input: AttrsCollection) {
-    if (input.graph) this.graph.setValues(input.graph)
-    if (input.node) this.node.setValues(input.node)
-    if (input.edge) this.edge.setValues(input.edge)
-  }
-}
 
 type ParentInfo = {
   mark: Group

@@ -34,7 +34,6 @@ import { ErConf, getConf } from './config'
 import { Entity, ErDiagramIR, Identification, Relationship } from './db'
 import { BaseArtist } from '../util/base-artist'
 import type { EnhancedConf } from '../util/config'
-import { toErTextDiagramPlan } from './ascii'
 
 let conf: EnhancedConf<ErConf>
 
@@ -132,18 +131,6 @@ class ErArtist extends BaseArtist<ErDiagramIR, ErConf> {
       mark: rootMark,
       width,
       height,
-    }
-    graphicsIR.rendererData = {
-      ...(graphicsIR.rendererData || {}),
-      ascii: {
-        ...(graphicsIR.rendererData?.ascii || {}),
-        layout: ir,
-        plan: toErTextDiagramPlan(ir, {
-          layoutDirection: conf.layoutDirection,
-          useMaxWidth: conf.useMaxWidth,
-          containerWidth: opts?.containerSize?.width,
-        }),
-      },
     }
 
     return graphicsIR

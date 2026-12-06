@@ -1,0 +1,277 @@
+/**
+ * @jest-environment node
+ */
+import { renderTextDiagramPlan } from '@pintora/core'
+import {
+  compactSceneGaps,
+  compileGraphSceneToTextPlan,
+  measureGraphScene,
+  routeSceneEdges,
+  solveEnvelopeDagre,
+  unpackEnvelopes,
+} from '../index'
+import type { GraphScene } from '../types'
+
+describe('TextGraphBackend (GraphScene pipeline)', () => {
+  it('runs completely without DOM and renders compartments with aligned columns and dividers', () => {
+    expect(typeof (globalThis as any).document).toBe('undefined')
+
+    const scene: GraphScene = {
+      title: 'Users Schema',
+      direction: 'TB',
+      nodes: [
+        {
+          kind: 'compartments',
+          id: 'User',
+          sections: [
+            { rows: [{ kind: 'single', text: 'User', align: 'center' }] },
+            {
+              rows: [
+                { kind: 'columns', cells: [{ text: 'int' }, { text: 'id' }, { text: 'PK' }] },
+                { kind: 'columns', cells: [{ text: 'varchar' }, { text: 'email' }, { text: 'UK' }] },
+              ],
+            },
+          ],
+        },
+        {
+          kind: 'compartments',
+          id: 'Order',
+          sections: [
+            { rows: [{ kind: 'single', text: 'Order', align: 'center' }] },
+            {
+              rows: [{ kind: 'columns', cells: [{ text: 'int' }, { text: 'order_id' }, { text: 'PK' }] }],
+            },
+          ],
+        },
+      ],
+      notes: [],
+      edges: [
+        {
+          id: 'e1',
+          from: 'User',
+          to: 'Order',
+          stroke: 'solid',
+          startMarker: 'er-zero-one',
+          endMarker: 'er-zero-many',
+          label: 'places',
+        },
+      ],
+    }
+
+    const plan = compileGraphSceneToTextPlan(scene)
+    const uni = renderTextDiagramPlan(plan, { charset: 'unicode' })
+    const asc = renderTextDiagramPlan(plan, { charset: 'ascii' })
+
+    expect(uni).toContain('Users Schema')
+    expect(uni).toContain('User')
+    expect(uni).toContain('Order')
+    expect(uni).toContain('places')
+    // Both 2-cell vertical ER markers must appear intact (outer ○ + inner ─ / ╤)
+    expect(uni).toContain('○')
+    expect(uni).toContain('╤')
+    expect(uni).toContain('├')
+    expect(uni).toContain('┤')
+
+    // ASCII charset degrades cleanly
+    expect(asc).toContain('Users Schema')
+    expect(asc).toContain('o')
+    expect(asc).toContain('^')
+    expect(asc).toContain('+')
+    expect(asc).not.toMatch(/[┌┐└┘─│○╤]/)
+  })
+
+  it('reserves pre-Dagre Note envelopes so Notes never collide with sibling nodes', () => {
+    const scene: GraphScene = {
+      direction: 'LR',
+      nodes: [
+        { kind: 'box', id: 'A', lines: ['Alpha'] },
+        { kind: 'box', id: 'B', lines: ['Beta'] },
+      ],
+      notes: [{ id: 'n1', targetId: 'A', placement: 'right', lines: ['Important note'] }],
+      edges: [{ id: 'e1', from: 'A', to: 'B', stroke: 'solid', endMarker: 'arrow' }],
+    }
+
+    const measured = measureGraphScene(scene)
+    const solved = solveEnvelopeDagre(measured, { ranksep: 3, nodesep: 4, edgesep: 2, noteGap: 2 })
+    const unpacked = unpackEnvelopes(solved)
+
+    const boxA = unpacked.nodeBoxes.get('A')!
+    const boxB = unpacked.nodeBoxes.get('B')!
+    const noteBox = unpacked.noteBoxes.get('n1')!
+
+    // Note sits to the right of A and must not overlap B
+    expect(noteBox.left).toBeGreaterThan(boxA.right)
+    const overlapsB =
+      noteBox.left <= boxB.right &&
+      noteBox.right >= boxB.left &&
+      noteBox.top <= boxB.bottom &&
+      noteBox.bottom >= boxB.top
+    expect(overlapsB).toBe(false)
+
+    const text = renderTextDiagramPlan(compileGraphSceneToTextPlan(scene))
+    expect(text).toContain('Alpha')
+    expect(text).toContain('Important note')
+    expect(text).toContain('Beta')
+  })
+
+  it('handles compound group edges cleanly without Dagre cycle errors', () => {
+    const scene: GraphScene = {
+      direction: 'TB',
+      nodes: [
+        { kind: 'group', id: 'G1', label: 'Backend', stroke: 'dashed' },
+        { kind: 'box', id: 'API', parentId: 'G1', lines: ['API'] },
+        { kind: 'box', id: 'DB', parentId: 'G1', lines: ['DB'] },
+        { kind: 'box', id: 'Client', lines: ['Client'] },
+      ],
+      notes: [],
+      edges: [
+        { id: 'e1', from: 'API', to: 'DB', stroke: 'solid', endMarker: 'arrow' },
+        { id: 'e2', from: 'Client', to: 'G1', stroke: 'solid', endMarker: 'arrow', label: 'HTTPS' },
+      ],
+    }
+
+    const plan = compileGraphSceneToTextPlan(scene)
+    const text = renderTextDiagramPlan(plan)
+    expect(text).toContain('Backend')
+    expect(text).toContain('API')
+    expect(text).toContain('DB')
+    expect(text).toContain('Client')
+    expect(text).toContain('HTTPS')
+  })
+
+  it('allocates distinct wall ports when multiple edges leave the same node', () => {
+    const scene: GraphScene = {
+      direction: 'LR',
+      nodes: [
+        { kind: 'box', id: 'Hub', lines: ['Hub'] },
+        { kind: 'box', id: 'T1', lines: ['T1'] },
+        { kind: 'box', id: 'T2', lines: ['T2'] },
+        { kind: 'box', id: 'T3', lines: ['T3'] },
+      ],
+      notes: [],
+      edges: [
+        { id: 'e1', from: 'Hub', to: 'T1', stroke: 'solid', endMarker: 'arrow' },
+        { id: 'e2', from: 'Hub', to: 'T2', stroke: 'solid', endMarker: 'arrow' },
+        { id: 'e3', from: 'Hub', to: 'T3', stroke: 'solid', endMarker: 'arrow' },
+      ],
+    }
+
+    const measured = measureGraphScene(scene)
+    // 3 outgoing edges in LR -> minWallSpan(3) = 7
+    expect(measured.nodeMap.get('Hub')!.height).toBeGreaterThanOrEqual(7)
+
+    const text = renderTextDiagramPlan(compileGraphSceneToTextPlan(scene))
+    expect(text).toContain('Hub')
+    expect(text).toContain('T1')
+    expect(text).toContain('T2')
+    expect(text).toContain('T3')
+  })
+
+  it('performs one compact-spacing retry when maxWidth is exceeded without cropping content', () => {
+    const scene: GraphScene = {
+      direction: 'TB',
+      nodes: [
+        { kind: 'box', id: 'A', lines: ['AlphaService'] },
+        { kind: 'box', id: 'B', lines: ['BetaService'] },
+      ],
+      notes: [],
+      edges: [],
+    }
+
+    const wide = compileGraphSceneToTextPlan(scene)
+    const compact = compileGraphSceneToTextPlan(scene, { maxWidth: 10 })
+    expect(compact.width).toBeLessThanOrEqual(wide.width)
+    const text = renderTextDiagramPlan(compact)
+    expect(text).toContain('AlphaService')
+    expect(text).toContain('BetaService')
+  })
+
+  it('guarantees distinct non-corner wall ports (step >= 2) when incoming and outgoing edges share the same wall', () => {
+    const scene: GraphScene = {
+      direction: 'TB',
+      nodes: [
+        { kind: 'box', id: 'A', lines: ['A'] },
+        { kind: 'box', id: 'B', lines: ['B'] },
+      ],
+      notes: [],
+      edges: [
+        { id: 'e1', from: 'A', to: 'B', stroke: 'solid', endMarker: 'arrow' },
+        { id: 'e2', from: 'B', to: 'A', stroke: 'solid', endMarker: 'arrow' },
+        { id: 'e3', from: 'A', to: 'B', stroke: 'dashed', endMarker: 'open-arrow' },
+      ],
+    }
+
+    const measured = measureGraphScene(scene)
+    const solved = solveEnvelopeDagre(measured, { ranksep: 3, nodesep: 4, edgesep: 2, noteGap: 2 })
+    const unpacked = unpackEnvelopes(solved)
+    const routed = routeSceneEdges(unpacked)
+    const boxA = unpacked.nodeBoxes.get('A')!
+
+    // Collect all ports on A's bottom wall (2 outgoing + 1 incoming)
+    const aBottomPorts = routed.routedEdges
+      .flatMap(re => [re.route[0], re.route[re.route.length - 1]])
+      .filter(p => p.y === boxA.bottom + 1)
+      .map(p => p.x)
+      .sort((a, b) => a - b)
+
+    expect(aBottomPorts.length).toBe(3)
+    for (let i = 0; i < aBottomPorts.length; i++) {
+      // Strictly non-corner
+      expect(aBottomPorts[i]).toBeGreaterThan(boxA.left)
+      expect(aBottomPorts[i]).toBeLessThan(boxA.right)
+      if (i > 0) {
+        // Distinct with step >= 2
+        expect(aBottomPorts[i] - aBottomPorts[i - 1]).toBeGreaterThanOrEqual(2)
+      }
+    }
+  })
+
+  it('preserves orthogonal stub lengths and never collapses vertical route bends during compaction', () => {
+    const scene: GraphScene = {
+      direction: 'TB',
+      nodes: [
+        { kind: 'box', id: 'Top', lines: ['Top'] },
+        { kind: 'box', id: 'BottomLeft', lines: ['BottomLeft'] },
+        { kind: 'box', id: 'BottomRight', lines: ['BottomRight'] },
+      ],
+      notes: [],
+      edges: [
+        {
+          id: 'e1',
+          from: 'Top',
+          to: 'BottomLeft',
+          stroke: 'solid',
+          startMarker: 'er-zero-one',
+          endMarker: 'er-zero-many',
+          label: 'left-rel',
+        },
+        {
+          id: 'e2',
+          from: 'Top',
+          to: 'BottomRight',
+          stroke: 'solid',
+          startMarker: 'er-zero-one',
+          endMarker: 'er-zero-many',
+          label: 'right-rel',
+        },
+      ],
+    }
+
+    const measured = measureGraphScene(scene)
+    const solved = solveEnvelopeDagre(measured, { ranksep: 5, nodesep: 4, edgesep: 2, noteGap: 2 })
+    const unpacked = unpackEnvelopes(solved)
+    const routed = routeSceneEdges(unpacked)
+    const compacted = compactSceneGaps(routed)
+
+    for (const re of compacted.routedEdges) {
+      const r = re.route
+      expect(r.length).toBeGreaterThanOrEqual(2)
+      const firstSegLen = Math.abs(r[1].x - r[0].x) + Math.abs(r[1].y - r[0].y)
+      const lastSegLen =
+        Math.abs(r[r.length - 1].x - r[r.length - 2].x) + Math.abs(r[r.length - 1].y - r[r.length - 2].y)
+      // 2-cell ER markers need at least 2 cells along exit/entry shaft (distance >= 2)
+      expect(firstSegLen).toBeGreaterThanOrEqual(2)
+      expect(lastSegLen).toBeGreaterThanOrEqual(2)
+    }
+  })
+})

@@ -1,6 +1,7 @@
 import { IDiagram } from '@pintora/core'
 import db, { ClassIR } from './db'
 import artist from './artist'
+import textArtist from './text-artist'
 import { parse } from './parser'
 import { ClassConf } from './config'
 import { ParserWithPreprocessor } from '../util/preproccesor'
@@ -14,6 +15,7 @@ export const classDiagram: IDiagram<ClassIR, ClassConf> = {
     parse,
   }),
   artist,
+  textArtist,
   configKey: 'class',
   clear() {
     db.clear()

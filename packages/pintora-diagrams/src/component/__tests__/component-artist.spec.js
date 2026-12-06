@@ -1,5 +1,4 @@
-import { diagramRegistry } from '@pintora/core'
-import { renderTextDiagramPlan } from '@pintora/renderer/renderers/ascii/text-plan-renderer'
+import { diagramRegistry, parseAndDrawText, renderTextDiagramPlan } from '@pintora/core'
 import { EXAMPLES } from '@pintora/test-shared'
 import { testDraw, prepareDiagramConfig, stripDrawResultForSnapshot } from '../../__tests__/test-util'
 import { componentDiagram } from '../index'
@@ -134,7 +133,7 @@ describe('component-artist', () => {
     })
   })
 
-  it('attaches a component ASCII text plan with groups, nodes, and relationships', () => {
+  it('builds a component ASCII text plan via parseAndDrawText with groups, nodes, and relationships', () => {
     const code = `
       componentDiagram
       title: ASCII Component
@@ -145,8 +144,8 @@ describe('component-artist', () => {
       [registry] --> GraphicsIR : returns
     `
 
-    const result = testDraw(code)
-    const plan = result.graphicIR.rendererData?.ascii?.plan
+    const result = parseAndDrawText(code)
+    const plan = result?.plan
 
     expect(plan).toBeTruthy()
     expect(plan.ops).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'line' })]))

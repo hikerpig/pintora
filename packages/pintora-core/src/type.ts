@@ -1,5 +1,5 @@
 import { IDiagramEvent, IGraphicEvent, DiagramEventType, PintoraDiagramItemDatas } from './types/event'
-import { GraphicsIR } from './types/graphics'
+import { GraphicsIR, TextCharset, TextDiagramPlan } from './types/graphics'
 import { TLayoutDirection } from './config-engine'
 
 export * from './types/graphics'
@@ -18,6 +18,7 @@ export interface IDiagram<D = unknown, Config = unknown> {
   pattern: RegExp
   parser: IDiagramParser<D>
   artist: IDiagramArtist<D, Config>
+  textArtist?: IDiagramTextArtist<D, Config>
   eventRecognizer?: IDiagramEventRecognizer<D>
   configKey?: string
   clear(): void
@@ -41,11 +42,23 @@ export type DiagramArtistOptions = {
   }
 }
 
+export type TextArtistOptions = {
+  charset?: TextCharset
+  maxWidth?: number
+}
+
 /**
  * Convert DiagramIR to GraphicsIR
  */
 export interface IDiagramArtist<D, Config = unknown> {
   draw(diagramIR: D, config?: Config, opts?: DiagramArtistOptions): GraphicsIR
+}
+
+/**
+ * Convert DiagramIR directly to TextDiagramPlan (zero DOM)
+ */
+export interface IDiagramTextArtist<D, Config = unknown> {
+  drawText(diagramIR: D, config?: Config, opts?: TextArtistOptions): TextDiagramPlan
 }
 
 export interface IDiagramEventRecognizer<D = unknown> {

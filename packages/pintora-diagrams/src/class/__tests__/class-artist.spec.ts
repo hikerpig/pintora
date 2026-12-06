@@ -100,7 +100,7 @@ describe('class-artist', () => {
     expect(diagramIR.relations.length).toBe(4)
   })
 
-  it('attaches a generic text diagram plan for ascii rendering', () => {
+  it('builds a generic text diagram plan via parseAndDrawText for ascii rendering', () => {
     const code = stripStartEmptyLines(`
     classDiagram
       title: Class ASCII
@@ -112,8 +112,8 @@ describe('class-artist', () => {
       class Apple
       Fruit <|-- Apple : extends
     `)
-    const result = testDraw(code)
-    const plan = result.graphicIR.rendererData?.ascii?.plan
+    const result = pintora.parseAndDrawText(code)
+    const plan = result?.plan
 
     expect(plan).toBeTruthy()
     const text = renderTextDiagramPlan(plan!)
@@ -132,8 +132,8 @@ describe('class-artist', () => {
       Customer "1" --> "many" Order : places
       UserService ..> Order : loads
     `)
-    const result = testDraw(code)
-    const plan = result.graphicIR.rendererData?.ascii?.plan
+    const result = pintora.parseAndDrawText(code)
+    const plan = result?.plan
 
     expect(plan).toBeTruthy()
     const text = renderTextDiagramPlan(plan!)

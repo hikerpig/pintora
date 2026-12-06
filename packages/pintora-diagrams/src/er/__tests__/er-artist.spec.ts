@@ -61,7 +61,7 @@ describe('er-artist', () => {
     expect(stripDrawResultForSnapshot(testDraw(code))).toMatchSnapshot()
   })
 
-  it('attaches an ER ASCII text plan with connector line ops', () => {
+  it('builds an ER ASCII text plan via parseAndDrawText with connector line ops', () => {
     const code = `
     erDiagram
       CUSTOMER ||--o{ ORDER : places
@@ -72,8 +72,8 @@ describe('er-artist', () => {
         int order_number PK
       }
     `
-    const result = testDraw(code)
-    const plan = result.graphicIR.rendererData?.ascii?.plan
+    const result = pintora.parseAndDrawText(code)
+    const plan = result?.plan
 
     expect(plan).toBeTruthy()
     expect(plan?.ops).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'line' })]))

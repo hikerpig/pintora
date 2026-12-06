@@ -21,6 +21,7 @@ Redesign Pintora's character-grid (`Text` / `'ascii'`) architecture for comprehe
 - Rewriting mature SVG `artist.ts` implementations (`class`, `er`, `component`, `dot`) onto a new graphic backend in this initiative (preserve 100% existing SVG visual behavior and snapshots).
 - Sharing pixel coordinates between `GraphicsIR` and `TextDiagramPlan` (including retiring `sequence`'s pixel-dividing `snapshot-plan.ts`).
 - Adding curved/diagonal Bresenham line rasterization to `TextPlanRenderer`.
+- Automatically flipping `rankdir` or cropping columns when `maxWidth` is exceeded (only one compact-spacing retry + `logger.warn` diagnostic).
 
 ---
 

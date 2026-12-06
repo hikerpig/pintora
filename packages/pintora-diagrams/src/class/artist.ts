@@ -32,7 +32,6 @@ import { makeBounds, positionGroupContents, tryExpandBounds } from '../util/mark
 import { ClassConf, getConf } from './config'
 import { ClassIR, ClassRelation, Note, Relation, TClass } from './db'
 import { BaseArtist } from '../util/base-artist'
-import { toClassTextDiagramPlan } from './ascii'
 import { buildClassLayoutGraph } from './layout/graph-builder'
 import { getClassRelationEndpoints } from './layout/relation'
 import type { ClassLayoutAdapter, ClassLayoutEdgeSegment, ClassLayoutSize } from './layout/types'
@@ -66,12 +65,6 @@ class ClassArtist extends BaseArtist<ClassIR, ClassConf> {
       mark: rootMark,
       width,
       height,
-      rendererData: {
-        ascii: {
-          layout: ir,
-          plan: toClassTextDiagramPlan(ir, { conf }),
-        },
-      },
     }
   }
 }

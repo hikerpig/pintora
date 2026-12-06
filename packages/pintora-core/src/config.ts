@@ -2,6 +2,7 @@ import deepmerge from 'deepmerge'
 import cloneDeep from 'clone-deep'
 import { ITheme, themeRegistry } from './themes'
 import { DEFAULT_FONT_FAMILY } from './consts'
+import type { TextRendererConfig } from './types/graphics'
 import { DeepPartial } from '.'
 
 export interface PintoraConfig {
@@ -10,6 +11,7 @@ export interface PintoraConfig {
     defaultRenderer: string
     defaultFontFamily: string
     useMaxWidth: boolean
+    textRenderer: TextRendererConfig
   }
   themeConfig: {
     theme: string
@@ -23,6 +25,9 @@ let config: PintoraConfig = {
     defaultRenderer: 'svg',
     defaultFontFamily: DEFAULT_FONT_FAMILY,
     useMaxWidth: false,
+    textRenderer: {
+      charset: 'unicode',
+    },
   },
   themeConfig: {
     theme: 'default',

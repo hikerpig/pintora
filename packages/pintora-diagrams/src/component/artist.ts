@@ -32,7 +32,6 @@ import { getFontConfig } from '../util/font-config'
 import { BaseArtist } from '../util/base-artist'
 import { buildComponentLayoutGraph } from './layout/graph-builder'
 import type { ComponentLayoutAdapter } from './layout/types'
-import { toComponentTextDiagramPlan } from './ascii'
 
 let conf: EnhancedConf<ComponentConf>
 let fontConfig: IFont
@@ -187,11 +186,6 @@ class ComponentArtist extends BaseArtist<ComponentDiagramIR, ComponentConf> {
       mark: rootMark,
       width,
       height,
-      rendererData: {
-        ascii: {
-          plan: toComponentTextDiagramPlan(ir, conf),
-        },
-      },
     } as GraphicsIR
   }
 }

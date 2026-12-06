@@ -1,4 +1,4 @@
-import { parseAndDraw, diagramRegistry } from '@pintora/core'
+import { parseAndDraw, parseAndDrawText, renderTextDiagramPlan, diagramRegistry } from '@pintora/core'
 import { DIAGRAMS } from '@pintora/diagrams'
 import { render } from '../../index'
 
@@ -7,6 +7,11 @@ Object.keys(DIAGRAMS).forEach(name => {
 })
 
 export function renderToAscii(code: string) {
+  const textResult = parseAndDrawText(code)
+  if (textResult) {
+    return renderTextDiagramPlan(textResult.plan)
+  }
+
   const container = document.createElement('div')
   const drawResult = parseAndDraw(code, { containerSize: { width: 800 } })
   if (!drawResult) throw new Error('Failed to parse and draw diagram')

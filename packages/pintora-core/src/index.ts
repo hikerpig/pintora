@@ -9,9 +9,24 @@ import { logger, setLogLevel } from './logger'
 import { preprocessExtractor } from './pre'
 import { SymbolDef, symbolRegistry, SymbolStyleAttrs } from './symbol-registry'
 import { ITheme, themeRegistry } from './themes'
-import { DiagramArtistOptions } from './type'
+import {
+  DiagramArtistOptions,
+  DeepPartial,
+  TextArtistOptions,
+  TextCharset,
+  TextDiagramPlan,
+  TextRendererConfig,
+} from './type'
 import { IDiagramEvent, IGraphicEvent } from './types/event'
-import { calculateTextDimensions, decodeCodeInUrl, encodeForUrl, makeMark, parseColor, tinycolor } from './util'
+import {
+  calculateTextDimensions,
+  decodeCodeInUrl,
+  encodeForUrl,
+  makeMark,
+  parseColor,
+  renderTextDiagramPlan,
+  tinycolor,
+} from './util'
 
 export * from './util'
 
@@ -19,6 +34,54 @@ export type DrawOptions = {
   onError?(error: Error): void
   config?: PintoraConfig
 } & DiagramArtistOptions
+
+export type DrawTextOptions = {
+  onError?(error: Error): void
+  config?: DeepPartial<PintoraConfig>
+} & TextArtistOptions
+
+function resolveTextRendererConfig(diagramIR: unknown, opts?: DrawTextOptions): TextRendererConfig {
+  const ir = diagramIR as {
+    configParams?: ConfigParam[]
+    overrideConfig?: DeepPartial<PintoraConfig>
+  }
+
+  let paramCharset: TextCharset | undefined
+  let paramMaxWidth: number | undefined
+  if (Array.isArray(ir?.configParams)) {
+    for (const param of ir.configParams) {
+      if (param.key === 'textCharset' && (param.value === 'unicode' || param.value === 'ascii')) {
+        paramCharset = param.value
+      } else if (param.key === 'textMaxWidth' || param.key === 'maxWidth') {
+        const parsed = parseInt(param.value, 10)
+        if (!isNaN(parsed) && parsed > 0) {
+          paramMaxWidth = parsed
+        }
+      }
+    }
+  }
+
+  const overrideTextRenderer = ir?.overrideConfig?.core?.textRenderer
+  const callConfigTextRenderer = opts?.config?.core?.textRenderer
+  const globalTextRenderer = configApi.getConfig<PintoraConfig>().core?.textRenderer
+
+  const charset: TextCharset =
+    opts?.charset ??
+    paramCharset ??
+    overrideTextRenderer?.charset ??
+    callConfigTextRenderer?.charset ??
+    globalTextRenderer?.charset ??
+    'unicode'
+
+  const maxWidth: number | undefined =
+    opts?.maxWidth ??
+    paramMaxWidth ??
+    overrideTextRenderer?.maxWidth ??
+    callConfigTextRenderer?.maxWidth ??
+    globalTextRenderer?.maxWidth
+
+  return maxWidth !== undefined ? { charset, maxWidth } : { charset }
+}
 
 /**
  * Given input text, find diagram implementations in diagramRegistry,
@@ -56,6 +119,67 @@ export function parseAndDraw(text: string, opts: DrawOptions) {
     diagramIR,
     graphicIR,
   }
+}
+
+/**
+ * Zero-DOM entry point: parse input text and compile directly to a TextDiagramPlan.
+ */
+export function parseAndDrawText(
+  text: string,
+  opts?: DrawTextOptions,
+): { diagramIR: unknown; plan: TextDiagramPlan } | undefined {
+  const onError = opts?.onError
+  const config = opts?.config
+
+  const preResult = preprocessExtractor.parse(text)
+  const textToParse = preResult.content
+
+  const diagram = diagramRegistry.detectDiagram(textToParse)
+  if (!diagram) {
+    const errMessage = `[pintora] no diagram detected with input: ${textToParse.slice(0, 30)}`
+    logger.warn(errMessage)
+    if (onError) {
+      onError(new Error(errMessage))
+    }
+    return
+  }
+
+  if (!diagram.textArtist) {
+    const errMessage = `[pintora] diagram does not register a textArtist for input: ${textToParse.slice(0, 30)}`
+    logger.warn(errMessage)
+    if (onError) {
+      onError(new Error(errMessage))
+    }
+    return
+  }
+
+  diagram.clear()
+  const diagramIR = diagram.parser.parse(textToParse, {
+    preContent: preResult.hasPreBlock && preResult.preContent ? preResult.preContent : undefined,
+  })
+
+  let configForArtist = undefined
+  if (config && diagram.configKey && (config as any)[diagram.configKey]) {
+    configForArtist = (config as any)[diagram.configKey]
+  }
+
+  const resolvedTextConfig = resolveTextRendererConfig(diagramIR, opts)
+  const plan = diagram.textArtist.drawText(diagramIR, configForArtist, resolvedTextConfig)
+
+  return {
+    diagramIR,
+    plan,
+  }
+}
+
+/**
+ * Zero-DOM entry point: parse, plan, and render input DSL directly to a plain-text diagram string.
+ */
+export function renderToText(text: string, opts?: DrawTextOptions): string {
+  const result = parseAndDrawText(text, opts)
+  if (!result) return ''
+  const resolvedTextConfig = resolveTextRendererConfig(result.diagramIR, opts)
+  return renderTextDiagramPlan(result.plan, { charset: resolvedTextConfig.charset })
 }
 
 export const util = {

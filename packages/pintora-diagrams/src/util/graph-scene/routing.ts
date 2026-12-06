@@ -1,0 +1,569 @@
+import { stringCellWidth } from '@pintora/core'
+import type { LayoutNode } from '../graph'
+import { manhattanize, midpoint, roundPoint } from '../text-diagram'
+import type { GridBox, GridPoint, MeasuredEdge, RoutedEdge, RoutedGraphScene, UnpackedBoxScene } from './types'
+
+type Wall = 'top' | 'bottom' | 'left' | 'right'
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, n))
+}
+
+export function simplifyRoute(points: GridPoint[]): GridPoint[] {
+  if (points.length <= 2) {
+    if (points.length === 2 && points[0].x === points[1].x && points[0].y === points[1].y) {
+      return [points[0]]
+    }
+    return points.slice()
+  }
+
+  // Remove consecutive duplicates first
+  const deduped: GridPoint[] = [points[0]]
+  for (let i = 1; i < points.length; i++) {
+    const prev = deduped[deduped.length - 1]
+    if (points[i].x !== prev.x || points[i].y !== prev.y) {
+      deduped.push(points[i])
+    }
+  }
+  if (deduped.length <= 2) return deduped
+
+  // Remove collinear intermediate points
+  const out: GridPoint[] = [deduped[0]]
+  for (let i = 1; i < deduped.length - 1; i++) {
+    const prev = out[out.length - 1]
+    const curr = deduped[i]
+    const next = deduped[i + 1]
+    const sameX = prev.x === curr.x && curr.x === next.x
+    const sameY = prev.y === curr.y && curr.y === next.y
+    if (!sameX && !sameY) {
+      out.push(curr)
+    }
+  }
+  out.push(deduped[deduped.length - 1])
+  return out
+}
+
+function outwardVector(wall: Wall): GridPoint {
+  switch (wall) {
+    case 'top':
+      return { x: 0, y: -1 }
+    case 'bottom':
+      return { x: 0, y: 1 }
+    case 'left':
+      return { x: -1, y: 0 }
+    case 'right':
+      return { x: 1, y: 0 }
+  }
+}
+
+function chooseWalls(
+  sourceBox: GridBox,
+  targetBox: GridBox,
+  direction: 'TB' | 'BT' | 'LR' | 'RL',
+): { sourceWall: Wall; targetWall: Wall } {
+  const isHorizontal = direction === 'LR' || direction === 'RL'
+
+  const targetBelow = targetBox.top > sourceBox.bottom
+  const targetAbove = targetBox.bottom < sourceBox.top
+  const targetRight = targetBox.left > sourceBox.right
+  const targetLeft = targetBox.right < sourceBox.left
+
+  if (isHorizontal) {
+    if (targetRight) return { sourceWall: 'right', targetWall: 'left' }
+    if (targetLeft) return { sourceWall: 'left', targetWall: 'right' }
+    if (targetBelow) return { sourceWall: 'bottom', targetWall: 'top' }
+    if (targetAbove) return { sourceWall: 'top', targetWall: 'bottom' }
+  } else {
+    if (targetBelow) return { sourceWall: 'bottom', targetWall: 'top' }
+    if (targetAbove) return { sourceWall: 'top', targetWall: 'bottom' }
+    if (targetRight) return { sourceWall: 'right', targetWall: 'left' }
+    if (targetLeft) return { sourceWall: 'left', targetWall: 'right' }
+  }
+
+  // Fallback for overlapping / nested boxes (e.g. ancestor <-> descendant)
+  const dx = targetBox.centerX - sourceBox.centerX
+  const dy = targetBox.centerY - sourceBox.centerY
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0 ? { sourceWall: 'right', targetWall: 'left' } : { sourceWall: 'left', targetWall: 'right' }
+  }
+  return dy >= 0 ? { sourceWall: 'bottom', targetWall: 'top' } : { sourceWall: 'top', targetWall: 'bottom' }
+}
+
+function wallPortPoint(box: GridBox, wall: Wall, slot: number): GridPoint {
+  switch (wall) {
+    case 'top':
+      return { x: slot, y: box.top - 1 }
+    case 'bottom':
+      return { x: slot, y: box.bottom + 1 }
+    case 'left':
+      return { x: box.left - 1, y: slot }
+    case 'right':
+      return { x: box.right + 1, y: slot }
+  }
+}
+
+function buildOrthogonalBetweenPorts(
+  start: GridPoint,
+  sourceWall: Wall,
+  end: GridPoint,
+  targetWall: Wall,
+  startReq: number,
+  endReq: number,
+  interiorWaypoints: GridPoint[],
+): GridPoint[] {
+  const sOut = outwardVector(sourceWall)
+  const tOut = outwardVector(targetWall)
+
+  // Direct straight line check (e.g. vertical bottom->top or horizontal right->left with aligned ports)
+  const isOppositeVertical =
+    (sourceWall === 'bottom' && targetWall === 'top' && end.y >= start.y) ||
+    (sourceWall === 'top' && targetWall === 'bottom' && end.y <= start.y)
+  const isOppositeHorizontal =
+    (sourceWall === 'right' && targetWall === 'left' && end.x >= start.x) ||
+    (sourceWall === 'left' && targetWall === 'right' && end.x <= start.x)
+
+  if (isOppositeVertical && start.x === end.x) {
+    return simplifyRoute([start, end])
+  }
+  if (isOppositeHorizontal && start.y === end.y) {
+    return simplifyRoute([start, end])
+  }
+
+  // Compute safe stub points outside each wall so endpoint markers never collide with bends
+  const startStub: GridPoint = {
+    x: start.x + sOut.x * startReq,
+    y: start.y + sOut.y * startReq,
+  }
+  const endStub: GridPoint = {
+    x: end.x + tOut.x * endReq,
+    y: end.y + tOut.y * endReq,
+  }
+
+  // Check if opposite walls are close enough that stub points would overshoot each other
+  if (isOppositeVertical) {
+    const dir = sourceWall === 'bottom' ? 1 : -1
+    const dist = (end.y - start.y) * dir
+    if (dist < startReq + endReq) {
+      // Midpoint bend at half distance (still guarantees orthogonal approach into both endpoints)
+      const midY = start.y + dir * Math.max(startReq, Math.floor(dist / 2))
+      return simplifyRoute([start, { x: start.x, y: midY }, { x: end.x, y: midY }, end])
+    }
+    const midY = Math.round((startStub.y + endStub.y) / 2)
+    return simplifyRoute([start, { x: start.x, y: midY }, { x: end.x, y: midY }, end])
+  }
+
+  if (isOppositeHorizontal) {
+    const dir = sourceWall === 'right' ? 1 : -1
+    const dist = (end.x - start.x) * dir
+    if (dist < startReq + endReq) {
+      const midX = start.x + dir * Math.max(startReq, Math.floor(dist / 2))
+      return simplifyRoute([start, { x: midX, y: start.y }, { x: midX, y: end.y }, end])
+    }
+    const midX = Math.round((startStub.x + endStub.x) / 2)
+    return simplifyRoute([start, { x: midX, y: start.y }, { x: midX, y: end.y }, end])
+  }
+
+  // General case (L-shape or Dagre-guided waypoints with preserved stubs)
+  const raw: GridPoint[] = [start, startStub, ...interiorWaypoints, endStub, end]
+  return simplifyRoute(manhattanize(raw))
+}
+
+function buildSelfLoopRoute(box: GridBox, startReq: number, endReq: number): GridPoint[] {
+  const loopOut = Math.max(3, startReq + 1, endReq + 1)
+  const exitY = box.height >= 5 ? box.top + 1 : box.centerY
+  const entryY = box.height >= 5 ? box.bottom - 1 : box.bottom + 1
+  if (entryY === exitY || box.height < 5) {
+    // Exit right wall, loop below box, re-enter bottom wall
+    const start: GridPoint = { x: box.right + 1, y: box.centerY }
+    const farX = box.right + loopOut
+    const farY = box.bottom + 2
+    const end: GridPoint = { x: box.centerX, y: box.bottom + 1 }
+    return simplifyRoute([start, { x: farX, y: start.y }, { x: farX, y: farY }, { x: end.x, y: farY }, end])
+  }
+  const farX = box.right + loopOut
+  return simplifyRoute([
+    { x: box.right + 1, y: exitY },
+    { x: farX, y: exitY },
+    { x: farX, y: entryY },
+    { x: box.right + 1, y: entryY },
+  ])
+}
+
+function pointInsideBox(p: GridPoint, box: GridBox): boolean {
+  return p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom
+}
+
+function markerOccupiedCells(route: GridPoint[], startSpan: number, endSpan: number): Set<string> {
+  const occupied = new Set<string>()
+  if (route.length < 2) return occupied
+
+  if (startSpan > 0) {
+    const p0 = route[0]
+    const p1 = route[1]
+    const ux = Math.sign(p1.x - p0.x)
+    const uy = Math.sign(p1.y - p0.y)
+    for (let i = 0; i < startSpan; i++) {
+      occupied.add(`${p0.x + ux * i},${p0.y + uy * i}`)
+    }
+  }
+
+  if (endSpan > 0) {
+    const pLast = route[route.length - 1]
+    const pPrev = route[route.length - 2]
+    const ux = Math.sign(pPrev.x - pLast.x)
+    const uy = Math.sign(pPrev.y - pLast.y)
+    for (let i = 0; i < endSpan; i++) {
+      occupied.add(`${pLast.x + ux * i},${pLast.y + uy * i}`)
+    }
+  }
+
+  return occupied
+}
+
+function placeEdgeLabel(
+  route: GridPoint[],
+  label: string,
+  rawLabelPoint: GridPoint | undefined,
+  startSpan: number,
+  endSpan: number,
+  sourceBox: GridBox,
+  targetBox: GridBox,
+): GridPoint {
+  const labelW = stringCellWidth(label)
+  const markerCells = markerOccupiedCells(route, startSpan, endSpan)
+
+  let candidate: GridPoint = rawLabelPoint ? { ...rawLabelPoint } : midpoint(route)
+
+  // Check if candidate overlaps any marker cell or endpoint box
+  const collides = (p: GridPoint): boolean => {
+    const left = p.x - Math.floor(labelW / 2)
+    const right = left + labelW - 1
+    for (let x = left; x <= right; x++) {
+      if (markerCells.has(`${x},${p.y}`)) return true
+      if (pointInsideBox({ x, y: p.y }, sourceBox) || pointInsideBox({ x, y: p.y }, targetBox)) return true
+    }
+    return false
+  }
+
+  if (collides(candidate)) {
+    // Try midpoint of the longest segment first
+    let bestSegMid = candidate
+    let bestLen = -1
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1]
+      const b = route[i]
+      const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y)
+      if (len > bestLen) {
+        bestLen = len
+        bestSegMid = { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) }
+      }
+    }
+    if (!collides(bestSegMid)) {
+      candidate = bestSegMid
+    } else {
+      // Shift sideward off the vertical shaft so we never overwrite an arrowhead or ER marker
+      candidate = {
+        x: candidate.x + Math.ceil(labelW / 2) + 2,
+        y: candidate.y,
+      }
+    }
+  }
+
+  return candidate
+}
+
+function placeEndpointLabel(
+  endpoint: GridPoint,
+  neighbor: GridPoint,
+  span: number,
+  label: string,
+): { point: GridPoint; align: 'left' | 'center' | 'right' } {
+  const ux = Math.sign(neighbor.x - endpoint.x)
+  const uy = Math.sign(neighbor.y - endpoint.y)
+  const along = Math.max(1, span)
+  if (uy !== 0) {
+    // Vertical stub: place 1 cell to the right, past the marker span
+    return {
+      point: { x: endpoint.x + 2, y: endpoint.y + uy * along },
+      align: 'left',
+    }
+  }
+  // Horizontal stub: place 1 row above, shifted along the stub past the marker span
+  const w = stringCellWidth(label)
+  const px = endpoint.x + ux * (along + (ux > 0 ? 0 : w - 1))
+  return {
+    point: { x: px, y: endpoint.y - 1 },
+    align: 'left',
+  }
+}
+
+type PendingEndpoint = {
+  edgeIdx: number
+  isStart: boolean
+  nodeId: string
+  wall: Wall
+  sortKey: number
+}
+
+/**
+ * Stage 4: Route all visible edges with distinct multi-edge ports, dynamic 1/2-cell stubs, and collision-safe labels.
+ */
+export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
+  const { solved, nodeBoxes } = unpacked
+  const { measured, graph, dummyNodeIds, directEdgeIds } = solved
+  const direction = measured.scene.direction
+
+  const visibleEdges = measured.edges.filter(
+    me => me.edge.stroke !== 'invis' && nodeBoxes.has(me.edge.from) && nodeBoxes.has(me.edge.to),
+  )
+
+  // Step 1: Classify walls & collect raw Dagre label points
+  type EdgePrep = {
+    measuredEdge: MeasuredEdge
+    sourceBox: GridBox
+    targetBox: GridBox
+    sourceWall: Wall
+    targetWall: Wall
+    isSelfLoop: boolean
+    rawLabelPoint?: GridPoint
+  }
+
+  const preps: EdgePrep[] = visibleEdges.map(me => {
+    const sourceBox = nodeBoxes.get(me.edge.from)!
+    const targetBox = nodeBoxes.get(me.edge.to)!
+    const isSelfLoop = me.edge.from === me.edge.to
+    const { sourceWall, targetWall } = chooseWalls(sourceBox, targetBox, direction)
+
+    let rawLabelPoint: GridPoint | undefined
+    const dummyId = dummyNodeIds.get(me.edge.id)
+    if (dummyId) {
+      const dummyNode = graph.node(dummyId) as LayoutNode | undefined
+      if (dummyNode && typeof dummyNode.x === 'number' && typeof dummyNode.y === 'number') {
+        rawLabelPoint = roundPoint({ x: dummyNode.x, y: dummyNode.y })
+      }
+    } else if (directEdgeIds.has(me.edge.id)) {
+      const dagreEdge = graph.edge(me.edge.from, me.edge.to, me.edge.id) as any
+      if (dagreEdge && typeof dagreEdge.x === 'number' && typeof dagreEdge.y === 'number') {
+        rawLabelPoint = roundPoint({ x: dagreEdge.x, y: dagreEdge.y })
+      }
+    }
+
+    return {
+      measuredEdge: me,
+      sourceBox,
+      targetBox,
+      sourceWall,
+      targetWall,
+      isSelfLoop,
+      rawLabelPoint,
+    }
+  })
+
+  // Step 2: Distinct multi-port wall assignment
+  const wallGroups = new Map<string, PendingEndpoint[]>()
+  preps.forEach((prep, idx) => {
+    if (prep.isSelfLoop) return
+    const sKey = `${prep.measuredEdge.edge.from}::${prep.sourceWall}`
+    const tKey = `${prep.measuredEdge.edge.to}::${prep.targetWall}`
+    const sSort =
+      prep.sourceWall === 'top' || prep.sourceWall === 'bottom' ? prep.targetBox.centerX : prep.targetBox.centerY
+    const tSort =
+      prep.targetWall === 'top' || prep.targetWall === 'bottom' ? prep.sourceBox.centerX : prep.sourceBox.centerY
+
+    const sList = wallGroups.get(sKey) ?? []
+    sList.push({
+      edgeIdx: idx,
+      isStart: true,
+      nodeId: prep.measuredEdge.edge.from,
+      wall: prep.sourceWall,
+      sortKey: sSort,
+    })
+    wallGroups.set(sKey, sList)
+
+    const tList = wallGroups.get(tKey) ?? []
+    tList.push({
+      edgeIdx: idx,
+      isStart: false,
+      nodeId: prep.measuredEdge.edge.to,
+      wall: prep.targetWall,
+      sortKey: tSort,
+    })
+    wallGroups.set(tKey, tList)
+  })
+
+  const startPorts = new Map<number, GridPoint>()
+  const endPorts = new Map<number, GridPoint>()
+  let expandedAnyBox = false
+
+  for (const [, list] of wallGroups) {
+    list.sort((a, b) => a.sortKey - b.sortKey || a.edgeIdx - b.edgeIdx)
+    const nodeId = list[0].nodeId
+    let box = nodeBoxes.get(nodeId)!
+    const wall = list[0].wall
+    const isHorizWall = wall === 'top' || wall === 'bottom'
+    const k = list.length
+
+    // Guarantee every edge on a wall gets a distinct non-corner cell with step >= 2.
+    // If the actual wall after Dagre layout is too narrow (e.g. side wall in TB or mixed in/out),
+    // expand that wall symmetrically before assigning ports.
+    const requiredOuterSpan = k <= 1 ? 3 : 2 * k + 1
+    const measuredNode = measured.nodeMap.get(nodeId)
+    const isBorderless = measuredNode?.node.kind === 'box' && measuredNode.node.borderless === true
+    if (!isBorderless) {
+      if (isHorizWall && box.width < requiredOuterSpan) {
+        const extra = requiredOuterSpan - box.width
+        const growLeft = Math.floor(extra / 2)
+        const left = box.left - growLeft
+        const width = requiredOuterSpan
+        box = {
+          ...box,
+          left,
+          right: left + width - 1,
+          width,
+          centerX: left + Math.floor(width / 2),
+        }
+        nodeBoxes.set(nodeId, box)
+        expandedAnyBox = true
+      } else if (!isHorizWall && box.height < requiredOuterSpan) {
+        const extra = requiredOuterSpan - box.height
+        const growTop = Math.floor(extra / 2)
+        const top = box.top - growTop
+        const height = requiredOuterSpan
+        box = {
+          ...box,
+          top,
+          bottom: top + height - 1,
+          height,
+          centerY: top + Math.floor(height / 2),
+        }
+        nodeBoxes.set(nodeId, box)
+        expandedAnyBox = true
+      }
+    }
+
+    const minSlot = isBorderless ? (isHorizWall ? box.left : box.top) : isHorizWall ? box.left + 1 : box.top + 1
+    const maxSlot = isBorderless ? (isHorizWall ? box.right : box.bottom) : isHorizWall ? box.right - 1 : box.bottom - 1
+    const centerSlot = isHorizWall ? box.centerX : box.centerY
+
+    const slots: number[] = []
+    if (k === 1) {
+      slots.push(minSlot <= maxSlot ? clamp(centerSlot, minSlot, maxSlot) : centerSlot)
+    } else {
+      const avail = maxSlot - minSlot
+      const step = Math.max(2, Math.floor(avail / (k - 1)))
+      const span = step * (k - 1)
+      const startSlot = avail >= span ? minSlot + Math.floor((avail - span) / 2) : centerSlot - Math.floor(span / 2)
+      for (let i = 0; i < k; i++) {
+        slots.push(startSlot + i * step)
+      }
+    }
+
+    list.forEach((ep, i) => {
+      const pt = wallPortPoint(box, wall, slots[i])
+      if (ep.isStart) startPorts.set(ep.edgeIdx, pt)
+      else endPorts.set(ep.edgeIdx, pt)
+    })
+  }
+
+  // If any child box grew to accommodate multi-edge ports, re-enclose parent groups bottom-up.
+  if (expandedAnyBox) {
+    const depthOf = (id: string): number => {
+      let d = 0
+      let curr = measured.nodeMap.get(id)?.node.parentId
+      const seen = new Set<string>()
+      while (curr && !seen.has(curr)) {
+        d++
+        seen.add(curr)
+        curr = measured.nodeMap.get(curr)?.node.parentId
+      }
+      return d
+    }
+
+    const groupsBottomUp = measured.nodes
+      .filter(m => m.node.kind === 'group')
+      .sort((a, b) => depthOf(b.node.id) - depthOf(a.node.id))
+
+    for (const m of groupsBottomUp) {
+      const gBox = nodeBoxes.get(m.node.id)
+      if (!gBox) continue
+      let { left, top, right, bottom } = gBox
+      for (const child of measured.nodes) {
+        if (child.node.parentId !== m.node.id) continue
+        const cBox = nodeBoxes.get(child.node.id)
+        if (!cBox) continue
+        left = Math.min(left, cBox.left - 2)
+        right = Math.max(right, cBox.right + 2)
+        top = Math.min(top, cBox.top - ((m.headerRows ?? 1) + 2))
+        bottom = Math.max(bottom, cBox.bottom + 2)
+      }
+      const width = right - left + 1
+      const height = bottom - top + 1
+      nodeBoxes.set(m.node.id, {
+        left,
+        top,
+        right,
+        bottom,
+        width,
+        height,
+        centerX: left + Math.floor(width / 2),
+        centerY: top + Math.floor(height / 2),
+      })
+    }
+  }
+
+  // Step 3: Build routes with dynamic endpoint approach preservation & place labels
+  const routedEdges: RoutedEdge[] = preps.map((prep, idx) => {
+    const { measuredEdge, sourceWall, targetWall, isSelfLoop, rawLabelPoint } = prep
+    const { edge, startSpan, endSpan } = measuredEdge
+    // Re-read post-expansion boxes so self-loops and edge label avoidance use updated bounds.
+    const sourceBox = nodeBoxes.get(edge.from) ?? prep.sourceBox
+    const targetBox = nodeBoxes.get(edge.to) ?? prep.targetBox
+    const startReq = Math.max(1, startSpan)
+    const endReq = Math.max(1, endSpan)
+
+    let route: GridPoint[]
+    if (isSelfLoop) {
+      route = buildSelfLoopRoute(sourceBox, startReq, endReq)
+    } else {
+      const start = startPorts.get(idx) ?? wallPortPoint(sourceBox, sourceWall, sourceBox.centerX)
+      const end = endPorts.get(idx) ?? wallPortPoint(targetBox, targetWall, targetBox.centerX)
+      route = buildOrthogonalBetweenPorts(start, sourceWall, end, targetWall, startReq, endReq, [])
+    }
+
+    let labelPoint: GridPoint | undefined
+    if (edge.label) {
+      labelPoint = placeEdgeLabel(route, edge.label, rawLabelPoint, startSpan, endSpan, sourceBox, targetBox)
+    }
+
+    let startLabelPoint: GridPoint | undefined
+    let startLabelAlign: 'left' | 'center' | 'right' | undefined
+    if (edge.startLabel && route.length >= 2) {
+      const placed = placeEndpointLabel(route[0], route[1], startSpan, edge.startLabel)
+      startLabelPoint = placed.point
+      startLabelAlign = placed.align
+    }
+
+    let endLabelPoint: GridPoint | undefined
+    let endLabelAlign: 'left' | 'center' | 'right' | undefined
+    if (edge.endLabel && route.length >= 2) {
+      const placed = placeEndpointLabel(route[route.length - 1], route[route.length - 2], endSpan, edge.endLabel)
+      endLabelPoint = placed.point
+      endLabelAlign = placed.align
+    }
+
+    return {
+      measuredEdge,
+      route,
+      labelPoint,
+      startLabelPoint,
+      startLabelAlign,
+      endLabelPoint,
+      endLabelAlign,
+    }
+  })
+
+  return {
+    unpacked,
+    routedEdges,
+  }
+}
