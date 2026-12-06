@@ -51,7 +51,7 @@ sequenceDiagram
     expect(uni).toContain('cache hit')
     expect(uni).toContain('Done')
     expect(uni).toContain('audited')
-    expect(uni).toContain('|')
+    expect(uni).toContain('┃')
 
     const asc = renderToText(code, { charset: 'ascii' })
     expect(asc).toContain('Checkout Flow')
@@ -102,7 +102,7 @@ sequenceDiagram
     expect(uni).toContain('unwind')
     expect(uni).toContain('notify')
     expect(uni).toContain('done')
-    expect(uni).toContain('|')
+    expect(uni).toContain('┃')
   })
 
   it('orders outer alt else divider before a nested loop starting at the same slot', () => {
@@ -133,5 +133,30 @@ sequenceDiagram
     const uni = renderToText(code)
     expect(uni).toContain('1. first')
     expect(uni).toContain('2. second')
+  })
+
+  it('renders participant classifiers, distinct ascii open/filled arrows, and visible activation bars', () => {
+    const code = `
+sequenceDiagram
+  participant [<actor> User]
+  participant [<database> DB]
+  User->>+DB: query
+  DB->User: ack
+  DB-->>-User: done
+`
+    const uni = renderToText(code, { charset: 'unicode' })
+    expect(uni).toContain('<<actor>>')
+    expect(uni).toContain('<<database>>')
+    expect(uni).toContain('┃')
+    expect(uni).toContain('▶')
+    expect(uni).toContain('◁')
+
+    const asc = renderToText(code, { charset: 'ascii' })
+    expect(asc).toContain('<<actor>>')
+    expect(asc).toContain('<<database>>')
+    expect(asc).toContain('#')
+    expect(asc).toContain('>')
+    expect(asc).toContain('(')
+    expect(asc).not.toMatch(/[┌┐└┘─│┃▶◀▷◁]/)
   })
 })

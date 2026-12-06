@@ -10,7 +10,7 @@ import { HarnessFinding } from '../findings'
 
 type CardinalDir = 'R' | 'L' | 'D' | 'U'
 
-const NON_ASCII_DIAGRAM_GLYPH_RE = /[┌┐└┘╭╮╰╯├┤┬┴┼─│╌┆▶◀▼▲▷◁▽△◆◇○╟╢╤╧█▓✕]/
+const NON_ASCII_DIAGRAM_GLYPH_RE = /[┌┐└┘╭╮╰╯├┤┬┴┼─│═║┃╌┆▶◀▼▲▷◁▽△◆◇○╟╢╤╧█▓✕●◉]/
 
 const UNICODE_ENDPOINT_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Record<CardinalDir, string>> = {
   arrow: { R: '▶', L: '◀', D: '▼', U: '▲' },
@@ -20,7 +20,8 @@ const UNICODE_ENDPOINT_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Reco
   'open-diamond': { R: '◇', L: '◇', D: '◇', U: '◇' },
   cross: { R: '✕', L: '✕', D: '✕', U: '✕' },
   circle: { R: '○', L: '○', D: '○', U: '○' },
-  'er-one': { R: '│', L: '│', D: '─', U: '─' },
+  'er-one': { R: '║', L: '║', D: '═', U: '═' },
+  'er-one-many': { R: '╟', L: '╢', D: '╤', U: '╧' },
   'er-many': { R: '╟', L: '╢', D: '╤', U: '╧' },
   'er-zero-one': { R: '│', L: '│', D: '─', U: '─' },
   'er-zero-many': { R: '╟', L: '╢', D: '╤', U: '╧' },
@@ -28,13 +29,14 @@ const UNICODE_ENDPOINT_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Reco
 
 const ASCII_ENDPOINT_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Record<CardinalDir, string>> = {
   arrow: { R: '>', L: '<', D: 'v', U: '^' },
-  'open-arrow': { R: '>', L: '<', D: 'v', U: '^' },
+  'open-arrow': { R: ')', L: '(', D: 'V', U: '^' },
   triangle: { R: '>', L: '<', D: 'v', U: '^' },
   diamond: { R: '*', L: '*', D: '*', U: '*' },
   'open-diamond': { R: 'o', L: 'o', D: 'o', U: 'o' },
   cross: { R: 'x', L: 'x', D: 'x', U: 'x' },
   circle: { R: 'o', L: 'o', D: 'o', U: 'o' },
-  'er-one': { R: '|', L: '|', D: '-', U: '-' },
+  'er-one': { R: '|', L: '|', D: '=', U: '=' },
+  'er-one-many': { R: '<', L: '>', D: '^', U: 'v' },
   'er-many': { R: '<', L: '>', D: '^', U: 'v' },
   'er-zero-one': { R: '|', L: '|', D: '-', U: '-' },
   'er-zero-many': { R: '<', L: '>', D: '^', U: 'v' },

@@ -40,6 +40,29 @@ erDiagram
     expect(asc).toContain('CUSTOMER')
     expect(asc).toContain('ORDER')
     expect(asc).toContain('places')
-    expect(asc).not.toMatch(/[┌┐└┘─│○╤╟╢╧]/)
+    expect(asc).not.toMatch(/[┌┐└┘─│○╤╟╢╧═║]/)
+  })
+
+  it('distinguishes all 4 standard ER cardinalities in unicode and ascii', () => {
+    const code = `
+erDiagram
+  @param layoutDirection LR
+  A ||--|| B : only-one
+  A |o--o| C : zero-or-one
+  A ||--|{ D : one-or-more
+  A ||--o{ E : zero-or-more
+`
+    const uni = renderToText(code, { charset: 'unicode' })
+    expect(uni).toContain('║')
+    expect(uni).toContain('○│')
+    expect(uni).toContain('│╟')
+    expect(uni).toContain('○╟')
+
+    const asc = renderToText(code, { charset: 'ascii' })
+    expect(asc).toContain('||')
+    expect(asc).toContain('o|')
+    expect(asc).toContain('|<')
+    expect(asc).toContain('o<')
+    expect(asc).not.toMatch(/[┌┐└┘─│○╤╟╢╧═║]/)
   })
 })

@@ -1,5 +1,5 @@
 import { stringCellWidth } from '@pintora/core'
-import type { IDiagramTextArtist, TextArtistOptions, TextDiagramOp, TextDiagramPlan } from '@pintora/core'
+import type { IDiagramTextArtist, TextArtistOptions, TextCharset, TextDiagramOp, TextDiagramPlan } from '@pintora/core'
 import { getConf, type SequenceConf } from './config'
 import type { SequenceDiagramIR } from './db'
 import { buildSequenceSemanticModel, type SequenceBlockModel, type SequenceSemanticModel } from './semantic-model'
@@ -26,7 +26,11 @@ function formatMessageText(text: string, sequenceNumber?: number): string {
   return text
 }
 
-function solveSequencePlan(model: SequenceSemanticModel, spacing: SpacingParams): TextDiagramPlan {
+function solveSequencePlan(
+  model: SequenceSemanticModel,
+  spacing: SpacingParams,
+  charset: TextCharset = 'unicode',
+): TextDiagramPlan {
   const { participants, participantBoxes, events, blocks, activations } = model
   const N = participants.length
 
@@ -46,7 +50,10 @@ function solveSequencePlan(model: SequenceSemanticModel, spacing: SpacingParams)
   participants.forEach(p => orderById.set(p.id, p.order))
 
   // 1. Actor header box dimensions
-  const actorLines = participants.map(p => splitLines(p.label))
+  const actorLines = participants.map(p => {
+    const labelLines = splitLines(p.label)
+    return p.classifier ? [`<<${p.classifier}>>`, ...labelLines] : labelLines
+  })
   const actorHeaderHeight = Math.max(3, ...actorLines.map(ls => ls.length + 2))
   const actorWidths = participants.map((_p, i) =>
     Math.max(10, Math.max(1, ...actorLines[i].map(l => stringCellWidth(l))) + spacing.actorPad),
@@ -602,7 +609,8 @@ function solveSequencePlan(model: SequenceSemanticModel, spacing: SpacingParams)
     }
   }
 
-  // 8. Emit activations (edge layer, after lifelines so '|' replaces '│', before node text so labels stay intact)
+  // 8. Emit activations (edge layer, after lifelines so activation bar replaces lifeline, before node text so labels stay intact)
+  const activationChar = charset === 'ascii' ? '#' : '┃'
   for (const act of activations) {
     const idx = orderById.get(act.actorId)
     if (idx === undefined) continue
@@ -616,7 +624,7 @@ function solveSequencePlan(model: SequenceSemanticModel, spacing: SpacingParams)
       y: top,
       width: 1,
       height: bot - top + 1,
-      char: '|',
+      char: activationChar,
       layer: 'edge',
     })
   }
@@ -632,18 +640,27 @@ export function compileSequenceModelToTextPlan(
   model: SequenceSemanticModel,
   opts?: TextArtistOptions,
 ): TextDiagramPlan {
-  let plan = solveSequencePlan(model, {
-    actorPad: 4,
-    baseHeaderGap: 4,
-    nestingStep: 2,
-  })
+  const charset: TextCharset = opts?.charset ?? 'unicode'
+  let plan = solveSequencePlan(
+    model,
+    {
+      actorPad: 4,
+      baseHeaderGap: 4,
+      nestingStep: 2,
+    },
+    charset,
+  )
 
   if (opts?.maxWidth && plan.width > opts.maxWidth) {
-    const compactPlan = solveSequencePlan(model, {
-      actorPad: 2,
-      baseHeaderGap: 2,
-      nestingStep: 1,
-    })
+    const compactPlan = solveSequencePlan(
+      model,
+      {
+        actorPad: 2,
+        baseHeaderGap: 2,
+        nestingStep: 1,
+      },
+      charset,
+    )
     if (compactPlan.width < plan.width) {
       plan = compactPlan
     }

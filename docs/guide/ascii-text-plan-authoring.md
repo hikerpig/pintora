@@ -18,8 +18,8 @@ without JSDOM, Canvas font metrics, or SVG `Mark` construction.
   - `fill`: `{ type: 'fill', x, y, width, height, char, layer? }`
   - `text`: `{ type: 'text', x, y, text, align?, layer? }`
 - Layers sort deterministically: `'bg' -> 'edge' -> 'node' -> 'overlay'`.
-- Closed `TextEndpointMarker` vocabulary (12 values):
-  `'none' | 'arrow' | 'open-arrow' | 'triangle' | 'diamond' | 'open-diamond' | 'cross' | 'circle' | 'er-one' | 'er-zero-one' | 'er-many' | 'er-zero-many'`.
+- Closed `TextEndpointMarker` vocabulary (13 values):
+  `'none' | 'arrow' | 'open-arrow' | 'triangle' | 'diamond' | 'open-diamond' | 'cross' | 'circle' | 'er-one' | 'er-zero-one' | 'er-one-many' | 'er-many' | 'er-zero-many'`.
 - Renderer lives in `packages/pintora-core/src/util/text-plan-renderer.ts` (`renderTextDiagramPlan(plan, { charset })`) backed by the wide-grapheme-safe `TextCanvas` (`packages/pintora-core/src/util/text-canvas.ts`).
 - Single-source grapheme display width lives in `packages/pintora-core/src/util/text-grid-metric.ts` (`stringCellWidth`, `graphemeCellWidth`, `splitGraphemes`). Always import from `@pintora/core`; never duplicate local `widthOf` helpers.
 

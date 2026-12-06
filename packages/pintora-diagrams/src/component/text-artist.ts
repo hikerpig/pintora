@@ -11,12 +11,12 @@ const COMPONENT_LINE_STYLE: Record<LineType, { stroke: 'solid' | 'dashed'; hasAr
   [LineType.DOTTED]: { stroke: 'dashed', hasArrow: false },
 }
 
-export function componentIRToGraphScene(ir: ComponentDiagramIR, _conf: ComponentConf): GraphScene {
+export function componentIRToGraphScene(ir: ComponentDiagramIR, conf: ComponentConf): GraphScene {
   const nodes: GraphSceneNode[] = []
 
   for (const group of Object.values(ir.groups)) {
     const label = group.label || group.name
-    const sublabel = group.groupType ? `[${group.groupType}]` : undefined
+    const sublabel = !conf.hideGroupType && group.groupType ? `[${group.groupType}]` : undefined
     nodes.push({
       kind: 'group',
       id: group.name,

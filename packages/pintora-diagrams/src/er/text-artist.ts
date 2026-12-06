@@ -13,7 +13,7 @@ import { Cardinality, ErDiagramIR, Identification } from './db'
 const ER_CARDINALITY_MARKER: Record<Cardinality, TextEndpointMarker> = {
   [Cardinality.ONLY_ONE]: 'er-one',
   [Cardinality.ZERO_OR_ONE]: 'er-zero-one',
-  [Cardinality.ONE_OR_MORE]: 'er-many',
+  [Cardinality.ONE_OR_MORE]: 'er-one-many',
   [Cardinality.MORE]: 'er-many',
   [Cardinality.ZERO_OR_MORE]: 'er-zero-many',
 }

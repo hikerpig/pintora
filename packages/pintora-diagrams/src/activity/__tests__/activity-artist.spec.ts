@@ -195,22 +195,10 @@ describe('activity-artist', () => {
     const switchLabel = plan!.ops.find(
       (op): op is TextDiagramTextOp => op.type === 'text' && op.text === 'renderer type',
     )
-    const endBox = plan!.ops.find(
-      (op): op is Extract<TextDiagramOp, { type: 'box' }> =>
-        op.type === 'box' &&
-        plan!.ops.some(
-          text =>
-            text.type === 'text' &&
-            text.text === 'end' &&
-            text.x >= op.x &&
-            text.x < op.x + op.width &&
-            text.y >= op.y &&
-            text.y < op.y + op.height,
-        ),
-    )
+    const endNode = plan!.ops.find((op): op is TextDiagramTextOp => op.type === 'text' && op.text === '(o) end')
 
     expect(switchLabel).toBeTruthy()
-    expect(endBox).toBeTruthy()
+    expect(endNode).toBeTruthy()
     expect(hasVerticalLineCell(plan!, switchLabel!.x, switchLabel!.y + 1)).toBe(false)
     expect(text).not.toMatch(/[│┆][─╌]{2,}/)
     expect(text).not.toMatch(/[─╌]{2,}[│┆]/)
@@ -219,10 +207,10 @@ describe('activity-artist', () => {
     const centerX = switchLabel!.x
     const mergeY = Math.max(
       ...plan!.ops
-        .filter((op): op is TextDiagramLineOp => op.type === 'line' && op.from.y === op.to.y && op.from.y < endBox!.y)
+        .filter((op): op is TextDiagramLineOp => op.type === 'line' && op.from.y === op.to.y && op.from.y < endNode!.y)
         .map(op => op.from.y),
     )
-    for (let y = mergeY + 1; y < endBox!.y; y++) {
+    for (let y = mergeY + 1; y < endNode!.y; y++) {
       expect(hasLineCell(plan!, centerX, y)).toBe(true)
     }
   })

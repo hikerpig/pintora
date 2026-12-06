@@ -73,10 +73,16 @@ const UNICODE_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Record<Cardin
     U: { inner: '○' },
   },
   'er-one': {
-    R: { inner: '│' },
-    L: { inner: '│' },
-    D: { inner: '─' },
-    U: { inner: '─' },
+    R: { inner: '║' },
+    L: { inner: '║' },
+    D: { inner: '═' },
+    U: { inner: '═' },
+  },
+  'er-one-many': {
+    R: { outer: '│', inner: '╟' },
+    L: { outer: '│', inner: '╢' },
+    D: { outer: '─', inner: '╤' },
+    U: { outer: '─', inner: '╧' },
   },
   'er-many': {
     R: { inner: '╟' },
@@ -106,9 +112,9 @@ const ASCII_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Record<Cardinal
     U: { inner: '^' },
   },
   'open-arrow': {
-    R: { inner: '>' },
-    L: { inner: '<' },
-    D: { inner: 'v' },
+    R: { inner: ')' },
+    L: { inner: '(' },
+    D: { inner: 'V' },
     U: { inner: '^' },
   },
   triangle: {
@@ -142,10 +148,16 @@ const ASCII_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Record<Cardinal
     U: { inner: 'o' },
   },
   'er-one': {
-    R: { inner: '|' },
-    L: { inner: '|' },
-    D: { inner: '-' },
-    U: { inner: '-' },
+    R: { outer: '|', inner: '|' },
+    L: { outer: '|', inner: '|' },
+    D: { inner: '=' },
+    U: { inner: '=' },
+  },
+  'er-one-many': {
+    R: { outer: '|', inner: '<' },
+    L: { outer: '|', inner: '>' },
+    D: { outer: '-', inner: '^' },
+    U: { outer: '-', inner: 'v' },
   },
   'er-many': {
     R: { inner: '<' },

@@ -129,6 +129,13 @@ describe('renderTextDiagramPlan v2', () => {
           startMarker: 'er-zero-many',
           endMarker: 'er-zero-many',
         },
+        {
+          type: 'line',
+          from: { x: 0, y: 6 },
+          to: { x: 5, y: 6 },
+          startMarker: 'er-one-many',
+          endMarker: 'er-one-many',
+        },
         // vertical 2-cell ER markers
         {
           type: 'line',
@@ -144,17 +151,19 @@ describe('renderTextDiagramPlan v2', () => {
     expect(uni[0]).toBe('◆────▶  ─')
     expect(uni[1]).toBe('◇────▷  ○')
     expect(uni[2]).toBe('✕────▷  │')
-    expect(uni[3]).toBe('○────│  │')
+    expect(uni[3]).toBe('○────║  │')
     expect(uni[4]).toBe('╢───○│  ○')
     expect(uni[5]).toBe('╢○──○╟  ╤')
+    expect(uni[6]).toBe('╢│──│╟')
 
     const asc = renderTextDiagramPlan(plan, { charset: 'ascii' }).split('\n')
     expect(asc[0]).toBe('*---->  -')
-    expect(asc[1]).toBe('o---->  o')
+    expect(asc[1]).toBe('o----)  o')
     expect(asc[2]).toBe('x---->  |')
-    expect(asc[3]).toBe('o----|  |')
+    expect(asc[3]).toBe('o---||  |')
     expect(asc[4]).toBe('>---o|  o')
     expect(asc[5]).toBe('>o--o<  ^')
+    expect(asc[6]).toBe('>|--|<')
   })
 
   it('cleans up wide-character half-cells when overwritten on left or right half', () => {

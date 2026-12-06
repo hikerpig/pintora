@@ -34,4 +34,18 @@ componentDiagram
     expect(asc).toContain('calls')
     expect(asc).not.toMatch(/[┌┐└┘─│▶]/)
   })
+
+  it('respects @param hideGroupType true', () => {
+    const code = `
+componentDiagram
+  @param hideGroupType true
+  package "Core" {
+    [API]
+  }
+`
+    const uni = renderToText(code)
+    expect(uni).toContain('Core')
+    expect(uni).toContain('API')
+    expect(uni).not.toContain('[package]')
+  })
 })

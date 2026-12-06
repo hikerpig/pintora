@@ -87,4 +87,45 @@ activityDiagram
     expect(noteLine.length).toBeLessThanOrEqual(partitionWidth)
     expect(noteLine.endsWith('┆')).toBe(true)
   })
+
+  it('renders terminal keywords, sloped while/repeat diamonds, clean repeat labels, and terminating kill branches', () => {
+    const code = `
+activityDiagram
+  start
+  while (retry?) is (yes)
+    :Attempt;
+  endwhile (no)
+  repeat
+    :Poll;
+  repeatwhile (pending?) is (yes)
+  fork
+    :Branch A;
+    kill
+  forkagain
+    :Branch B;
+  endmerge
+  stop
+`
+    const uni = renderToText(code, { charset: 'unicode' })
+    expect(uni).toContain('(*) start')
+    expect(uni).toContain('(x) kill')
+    expect(uni).toContain('(o) stop')
+    expect(uni).toContain('<  retry?  >')
+    expect(uni).toContain('<  pending?  >')
+    expect(uni).toContain('yes')
+    expect(uni).toContain('no')
+
+    // kill branch must not connect downward into the merge join
+    const lines = uni.split('\n')
+    const killIdx = lines.findIndex(l => l.includes('(x) kill'))
+    const killCol = lines[killIdx].indexOf('x')
+    expect(lines[killIdx + 1][killCol]).toBe(' ')
+
+    const asc = renderToText(code, { charset: 'ascii' })
+    expect(asc).toContain('(*) start')
+    expect(asc).toContain('(x) kill')
+    expect(asc).toContain('(o) stop')
+    expect(asc).toContain('<  pending?  >')
+    expect(asc).not.toMatch(/[┌┐└┘─│▼▶●◉✕]/)
+  })
 })

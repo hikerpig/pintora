@@ -32,6 +32,7 @@ type ActivityTextBlock = {
   entry: Point
   exit: Point
   ops: TextDiagramOp[]
+  terminates?: boolean
 }
 
 const MIN_BOX_WIDTH = 7
@@ -86,8 +87,32 @@ function decisionHeadBlock(label: string): ActivityTextBlock {
   }
 }
 
+function terminalBlock(text: string, terminates = false): ActivityTextBlock {
+  const width = Math.max(MIN_BOX_WIDTH, stringCellWidth(text))
+  const centerX = Math.floor(width / 2)
+  return {
+    width,
+    height: 1,
+    entry: { x: centerX, y: 0 },
+    exit: { x: centerX, y: 0 },
+    ops: [{ type: 'text', x: centerX, y: 0, text, align: 'center', layer: 'node' }],
+    terminates,
+  }
+}
+
 function keywordBlock(keyword: Keyword): ActivityTextBlock {
-  return boxBlock(keyword.label)
+  switch (keyword.label) {
+    case 'start':
+      return terminalBlock('(*) start')
+    case 'end':
+    case 'stop':
+      return terminalBlock(`(o) ${keyword.label}`, true)
+    case 'kill':
+    case 'detach':
+      return terminalBlock(`(x) ${keyword.label}`, true)
+    default:
+      return boxBlock(keyword.label)
+  }
 }
 
 function emptyBlock(): ActivityTextBlock {
@@ -210,7 +235,9 @@ function stackBlocks(blocks: ActivityTextBlock[], labels: string[] = []): Activi
   const width = Math.max(baseWidth, ...placed.map(p => p.right))
   const ops = placed.flatMap(p => p.block.ops)
   for (let i = 1; i < placed.length; i++) {
-    connect(ops, placed[i - 1].block.exit, placed[i].block.entry, labels[i - 1] || '')
+    if (!placed[i - 1].block.terminates) {
+      connect(ops, placed[i - 1].block.exit, placed[i].block.entry, labels[i - 1] || '')
+    }
   }
 
   return {
@@ -219,6 +246,7 @@ function stackBlocks(blocks: ActivityTextBlock[], labels: string[] = []): Activi
     entry: placed[0].block.entry,
     exit: placed[placed.length - 1].block.exit,
     ops,
+    terminates: placed[placed.length - 1].block.terminates,
   }
 }
 
@@ -269,7 +297,7 @@ function branchBlock(
     } else {
       connect(ops, placedHead.exit, branch.block.entry, branch.label)
     }
-    if (drawJoin) connectBranchJoin(ops, branch.block.exit, exit)
+    if (drawJoin && !branch.block.terminates) connectBranchJoin(ops, branch.block.exit, exit)
   })
 
   return {
@@ -278,6 +306,7 @@ function branchBlock(
     entry: placedHead.entry,
     exit,
     ops,
+    terminates: normalizedBranches.every(branch => Boolean(branch.block.terminates)),
   }
 }
 
@@ -309,39 +338,49 @@ function switchBlock(s: Switch, renderStep: (step: Step) => ActivityTextBlock, h
 }
 
 function whileBlock(wh: While, renderSteps: (steps: Step[]) => ActivityTextBlock): ActivityTextBlock {
-  const head = boxBlock(wh.message)
+  const head = decisionHeadBlock(wh.message)
   const body = renderSteps(wh.children)
   const stacked = stackBlocks([head, body], [wh.confirmLabel || 'yes'])
   const ops = stacked.ops.slice()
   const returnX = stacked.width + 3
   const loopBottomY = stacked.exit.y + 1
-  const headRightX = Math.floor((stacked.width - head.width) / 2) + head.width
+  const headRightX = stacked.entry.x + Math.floor(head.width / 2)
   const headMiddleY = head.entry.y + 1
   ops.push(v2Line({ x: stacked.exit.x, y: stacked.exit.y + 1 }, { x: stacked.exit.x, y: loopBottomY }))
   ops.push(v2Line({ x: stacked.exit.x, y: loopBottomY }, { x: returnX, y: loopBottomY }))
   ops.push(v2Line({ x: returnX, y: loopBottomY }, { x: returnX, y: headMiddleY }))
   ops.push(v2Line({ x: returnX, y: headMiddleY }, { x: headRightX + 1, y: headMiddleY }, { endMarker: 'arrow' }))
-  if (wh.denyLabel) ops.push(v2Text(head.exit.x + 2, head.exit.y + 1, wh.denyLabel))
+  if (wh.denyLabel) {
+    const denyW = stringCellWidth(wh.denyLabel)
+    ops.push(v2Text(Math.max(0, stacked.entry.x - denyW - 2), head.exit.y + 1, wh.denyLabel))
+  }
   return { ...stacked, height: Math.max(stacked.height, loopBottomY + 1), width: returnX + 1, ops }
 }
 
 function repeatBlock(repeat: Repeat, renderSteps: (steps: Step[]) => ActivityTextBlock): ActivityTextBlock {
+  const decision = decisionHeadBlock(repeat.message)
   const blocks: ActivityTextBlock[] = []
   if (repeat.firstAction) blocks.push(boxBlock(actionLabel(repeat.firstAction)))
-  blocks.push(renderSteps(repeat.children), boxBlock(repeat.message))
-  const stacked = stackBlocks(blocks)
+  blocks.push(renderSteps(repeat.children), decision)
+  const rawStacked = stackBlocks(blocks)
+  const labelW = repeat.confirmLabel ? stringCellWidth(repeat.confirmLabel) : 0
+  const leftGutter = Math.max(4, labelW + 3)
+  const stacked = shiftBlock(rawStacked, leftGutter, 0)
   const ops = stacked.ops.slice()
-  const first = blocks.length ? stacked.entry : { x: 0, y: 0 }
-  const decisionExit = stacked.exit
   const returnX = 0
-  ops.push(v2Line({ x: decisionExit.x, y: decisionExit.y }, { x: returnX, y: decisionExit.y }))
-  ops.push(v2Line({ x: returnX, y: decisionExit.y }, { x: returnX, y: first.y + 1 }))
-  ops.push(v2Line({ x: returnX, y: first.y + 1 }, { x: first.x - 1, y: first.y + 1 }, { endMarker: 'arrow' }))
-  if (repeat.confirmLabel) ops.push(v2Text(1, decisionExit.y - 1, repeat.confirmLabel))
+  const firstMidY = stacked.entry.y + 1
+  const firstLeftX = stacked.entry.x - Math.floor(blocks[0].width / 2)
+  const decisionMidY = stacked.exit.y - 1
+  const decisionLeftX = stacked.exit.x - Math.floor(decision.width / 2)
+  ops.push(v2Line({ x: decisionLeftX - 1, y: decisionMidY }, { x: returnX, y: decisionMidY }))
+  ops.push(v2Line({ x: returnX, y: decisionMidY }, { x: returnX, y: firstMidY }))
+  ops.push(v2Line({ x: returnX, y: firstMidY }, { x: firstLeftX - 1, y: firstMidY }, { endMarker: 'arrow' }))
+  if (repeat.confirmLabel) {
+    ops.push(v2Text(returnX + 2, Math.floor((firstMidY + decisionMidY) / 2), repeat.confirmLabel))
+  }
   return {
     ...stacked,
-    exit: decisionExit,
-    width: stacked.width,
+    width: rawStacked.width + leftGutter,
     ops,
   }
 }

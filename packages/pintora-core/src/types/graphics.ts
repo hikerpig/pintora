@@ -31,6 +31,7 @@ export type TextEndpointMarker =
   | 'circle'
   | 'er-one'
   | 'er-zero-one'
+  | 'er-one-many'
   | 'er-many'
   | 'er-zero-many'
 
