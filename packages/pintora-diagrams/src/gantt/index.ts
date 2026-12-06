@@ -1,6 +1,7 @@
 import { IDiagram } from '@pintora/core'
 import db, { GanttIR } from './db'
 import artist from './artist'
+import textArtist from './text-artist'
 import { parse } from './parser'
 import { configKey, GanttConf } from './config'
 import { ParserWithPreprocessor } from '../util/preproccesor'
@@ -14,6 +15,7 @@ export const gantt: IDiagram<GanttIR, GanttConf> = {
     parse,
   }),
   artist,
+  textArtist,
   configKey,
   clear() {
     db.clear()

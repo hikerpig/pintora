@@ -1,0 +1,107 @@
+/**
+ * @jest-environment node
+ */
+import { diagramRegistry, renderToText } from '@pintora/core'
+import { sequenceDiagram } from '../index'
+import { buildSequenceSemanticModel } from '../semantic-model'
+import { db } from '../db'
+import { parse } from '../parser'
+
+describe('SequenceSemanticModel & sequenceTextArtist (zero-DOM)', () => {
+  beforeAll(() => {
+    diagramRegistry.registerDiagram('sequence', sequenceDiagram)
+  })
+
+  it('builds semantic model and renders actors, blocks, activations, notes, dividers, and autonumber without DOM', () => {
+    expect(typeof (globalThis as any).document).toBe('undefined')
+
+    const code = `
+sequenceDiagram
+  title: Checkout Flow
+  autonumber
+  participant Client
+  participant API
+  Client->>API: request
+  activate API
+  alt cache miss
+    API->>API: recompute
+  else cache hit
+    API-->>Client: fast
+  end
+  == Done ==
+  @note right of API: audited
+  API-->>Client: response
+  deactivate API
+`
+    db.clear()
+    parse(code)
+    const model = buildSequenceSemanticModel(db.getDiagramIR())
+    expect(model.participants.map(p => p.id)).toEqual(['Client', 'API'])
+    expect(model.blocks.length).toBe(1)
+    expect(model.blocks[0].kind).toBe('alt')
+    expect(model.blocks[0].sections.length).toBe(1)
+    expect(model.activations.length).toBe(1)
+
+    const uni = renderToText(code)
+    expect(uni).toContain('Checkout Flow')
+    expect(uni).toContain('Client')
+    expect(uni).toContain('API')
+    expect(uni).toContain('1. request')
+    expect(uni).toContain('alt cache miss')
+    expect(uni).toContain('cache hit')
+    expect(uni).toContain('Done')
+    expect(uni).toContain('audited')
+    expect(uni).toContain('|')
+
+    const asc = renderToText(code, { charset: 'ascii' })
+    expect(asc).toContain('Checkout Flow')
+    expect(asc).toContain('1. request')
+    expect(asc).toContain('audited')
+    expect(asc).not.toMatch(/[┌┐└┘╭╮╰╯─│╌┆▶◀▷◁]/)
+  })
+
+  it('preserves empty loop/opt blocks instead of dropping them', () => {
+    const code = `
+sequenceDiagram
+  participant A
+  participant B
+  loop retry
+  end
+`
+    const uni = renderToText(code)
+    expect(uni).toContain('loop retry')
+  })
+
+  it('tracks nested activations and renders nested par/loop blocks cleanly', () => {
+    const code = `
+sequenceDiagram
+  participant A
+  participant B
+  A->>+B: outer
+  par branch one
+    loop retry
+      B->>+B: nested
+      B-->>-B: unwind
+    end
+  and branch two
+    B->>A: notify
+  end
+  B-->>-A: done
+`
+    db.clear()
+    parse(code)
+    const model = buildSequenceSemanticModel(db.getDiagramIR())
+    expect(model.activations.map(a => a.level).sort()).toEqual([0, 1])
+    expect(model.blocks.map(b => b.kind)).toEqual(['par', 'loop'])
+
+    const uni = renderToText(code)
+    expect(uni).toContain('par branch one')
+    expect(uni).toContain('branch two')
+    expect(uni).toContain('loop retry')
+    expect(uni).toContain('nested')
+    expect(uni).toContain('unwind')
+    expect(uni).toContain('notify')
+    expect(uni).toContain('done')
+    expect(uni).toContain('|')
+  })
+})

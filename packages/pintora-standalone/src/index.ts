@@ -20,7 +20,7 @@ import {
 } from '@pintora/core'
 export * from '@pintora/core'
 import { DIAGRAMS } from '@pintora/diagrams'
-import { render, RenderOptions, BaseRenderer, rendererRegistry } from '@pintora/renderer'
+import { render, RenderOptions, BaseRenderer, mountAsciiText, rendererRegistry } from '@pintora/renderer'
 
 function initDiagrams() {
   Object.keys(DIAGRAMS).forEach(name => {
@@ -120,6 +120,28 @@ const pintoraStandalone: PintoraStandalone = {
       configStack.push(backupConfig)
 
       pintoraStandalone.setConfig(config)
+    }
+
+    if (options.renderer === 'ascii') {
+      try {
+        const text = renderToText(code, {
+          onError: options.onError,
+          config,
+        })
+        const renderer = mountAsciiText(ctn, text)
+        if (options.onRender) {
+          options.onRender(renderer)
+        }
+      } catch (error) {
+        const onError = options.onError || console.warn
+        onError(error)
+      } finally {
+        if (config && backupConfig) {
+          configApi.replaceConfig(backupConfig)
+          configStack.pop()
+        }
+      }
+      return
     }
 
     let drawResult: ReturnType<typeof parseAndDraw>

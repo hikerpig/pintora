@@ -34,11 +34,6 @@ export type TextEndpointMarker =
   | 'er-many'
   | 'er-zero-many'
 
-/**
- * @deprecated Temporary v1 bridge; use TextEndpointMarker instead.
- */
-export type TextDiagramArrowHead = 'none' | 'filled' | 'open'
-
 export type TextDiagramBoxOp = {
   type: 'box'
   x: number
@@ -69,23 +64,6 @@ export type TextDiagramLineOp = {
   startMarker?: TextEndpointMarker
   endMarker?: TextEndpointMarker
   layer?: TextDiagramLayer
-  /** @deprecated Temporary v1 bridge; use startMarker instead. */
-  startHead?: TextDiagramArrowHead
-  /** @deprecated Temporary v1 bridge; use endMarker instead. */
-  endHead?: TextDiagramArrowHead
-}
-
-/**
- * @deprecated Temporary v1 bridge; use TextDiagramBoxOp instead.
- */
-export type TextDiagramRectOp = {
-  type: 'rect'
-  x: number
-  y: number
-  width: number
-  height: number
-  stroke?: TextDiagramStroke
-  layer?: TextDiagramLayer
 }
 
 export type TextDiagramFillOp = {
@@ -98,12 +76,7 @@ export type TextDiagramFillOp = {
   layer?: TextDiagramLayer
 }
 
-export type TextDiagramOp =
-  | TextDiagramBoxOp
-  | TextDiagramTextOp
-  | TextDiagramLineOp
-  | TextDiagramRectOp
-  | TextDiagramFillOp
+export type TextDiagramOp = TextDiagramBoxOp | TextDiagramTextOp | TextDiagramLineOp | TextDiagramFillOp
 
 export type TextDiagramPlan = {
   width: number
@@ -119,13 +92,6 @@ export interface Figure {
 
 export interface GraphicsIR extends Figure {
   bgColor?: string
-  rendererData?: {
-    ascii?: {
-      layout?: unknown
-      legacyLayout?: unknown
-      plan?: TextDiagramPlan
-    }
-  }
 }
 
 export type TransformPolicy = 'stretch' | 'fixed' | 'scale'

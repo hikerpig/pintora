@@ -3,9 +3,9 @@ import { IRenderer } from '../type'
 import { BaseRenderer } from './base'
 import { SvgRenderer } from './SvgRenderer'
 import { CanvasRenderer } from './CanvasRenderer'
-import { AsciiRenderer } from './AsciiRenderer'
+import { AsciiRenderer, mountAsciiText } from './AsciiRenderer'
 
-export { BaseRenderer }
+export { BaseRenderer, AsciiRenderer, mountAsciiText }
 
 export type RendererType = 'svg' | 'canvas' | 'ascii'
 

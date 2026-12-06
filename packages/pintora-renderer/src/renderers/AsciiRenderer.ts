@@ -1,14 +1,30 @@
-import { GraphicsIR } from '@pintora/core'
+import { renderTextDiagramPlan } from '@pintora/core'
+import type { GraphicsIR, TextCharset, TextDiagramPlan } from '@pintora/core'
 import { IRenderer } from '../type'
 import { noop } from '../util'
-import { renderTextDiagramPlan } from './ascii/text-plan-renderer'
+
+export type AsciiRendererInput = { text: string } | TextDiagramPlan | GraphicsIR
+
+function isTextInput(input: AsciiRendererInput): input is { text: string } {
+  return Boolean(input && typeof (input as any).text === 'string')
+}
+
+function isPlanInput(input: AsciiRendererInput): input is TextDiagramPlan {
+  return Boolean(input && Array.isArray((input as any).ops))
+}
 
 export class AsciiRenderer implements IRenderer {
   protected container: HTMLElement | null = null
   protected rootElement: HTMLElement | null = null
   protected textContent = ''
+  protected charset?: TextCharset
 
-  constructor(protected ir: GraphicsIR) {}
+  constructor(
+    protected input: AsciiRendererInput,
+    opts?: { charset?: TextCharset },
+  ) {
+    this.charset = opts?.charset
+  }
 
   setContainer(container: HTMLElement) {
     this.container = container
@@ -18,8 +34,13 @@ export class AsciiRenderer implements IRenderer {
   }
 
   render() {
-    const plan = this.ir.rendererData?.ascii?.plan
-    this.textContent = plan ? renderTextDiagramPlan(plan) : ''
+    if (isTextInput(this.input)) {
+      this.textContent = this.input.text
+    } else if (isPlanInput(this.input)) {
+      this.textContent = renderTextDiagramPlan(this.input, { charset: this.charset })
+    } else {
+      this.textContent = ''
+    }
     const root = this.getRootElement()
     root.textContent = this.textContent
     if (this.container) {
@@ -52,4 +73,11 @@ export class AsciiRenderer implements IRenderer {
     pre.style.lineHeight = '1'
     return pre
   }
+}
+
+export function mountAsciiText(container: HTMLElement, text: string): AsciiRenderer {
+  const renderer = new AsciiRenderer({ text })
+  renderer.setContainer(container)
+  renderer.render()
+  return renderer
 }

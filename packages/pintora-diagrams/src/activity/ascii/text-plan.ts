@@ -1,13 +1,8 @@
-import {
-  lineOp,
-  measureTextDiagramOps,
-  rectOp,
-  textOp,
-  translateTextDiagramOps,
-  widthOf,
-} from '../../util/text-diagram'
+import { stringCellWidth } from '@pintora/core'
+import { measureTextDiagramOps, translateTextDiagramOps } from '../../util/text-diagram'
 
 type TextDiagramOp = import('@pintora/core').TextDiagramOp
+type TextDiagramLineOp = import('@pintora/core').TextDiagramLineOp
 type TextDiagramPlan = import('@pintora/core').TextDiagramPlan
 type AGroup = import('../db').AGroup
 type Action = import('../db').Action
@@ -49,20 +44,7 @@ function actionLabel(action: Action) {
 }
 
 function boxBlock(label: string, stroke?: 'solid' | 'dashed'): ActivityTextBlock {
-  const width = Math.max(MIN_BOX_WIDTH, widthOf(label) + 4)
-  const centerX = Math.floor(width / 2)
-  return {
-    width,
-    height: BOX_HEIGHT,
-    entry: { x: centerX, y: 0 },
-    exit: { x: centerX, y: BOX_HEIGHT - 1 },
-    ops: [rectOp(0, 0, width, BOX_HEIGHT, stroke), textOp(centerX, 1, label, 'center')],
-  }
-}
-
-function decisionHeadBlock(label: string): ActivityTextBlock {
-  const text = `< ${label.trim()} >`
-  const width = Math.max(MIN_BOX_WIDTH, widthOf(text) + 4)
+  const width = Math.max(MIN_BOX_WIDTH, stringCellWidth(label) + 4)
   const centerX = Math.floor(width / 2)
   return {
     width,
@@ -70,13 +52,33 @@ function decisionHeadBlock(label: string): ActivityTextBlock {
     entry: { x: centerX, y: 0 },
     exit: { x: centerX, y: BOX_HEIGHT - 1 },
     ops: [
-      textOp(0, 0, '/'),
-      lineOp({ x: 1, y: 0 }, { x: width - 2, y: 0 }),
-      textOp(width - 1, 0, '\\'),
-      textOp(centerX, 1, text, 'center'),
-      textOp(0, 2, '\\'),
-      lineOp({ x: 1, y: 2 }, { x: width - 2, y: 2 }),
-      textOp(width - 1, 2, '/'),
+      {
+        type: 'box',
+        x: 0,
+        y: 0,
+        width,
+        height: BOX_HEIGHT,
+        ...(stroke ? { stroke } : {}),
+        opaque: true,
+        layer: 'node',
+      },
+      { type: 'text', x: centerX, y: 1, text: label, align: 'center', layer: 'node' },
+    ],
+  }
+}
+
+function decisionHeadBlock(label: string): ActivityTextBlock {
+  const text = label.trim()
+  const width = Math.max(MIN_BOX_WIDTH, stringCellWidth(text) + 6)
+  const centerX = Math.floor(width / 2)
+  return {
+    width,
+    height: BOX_HEIGHT,
+    entry: { x: centerX, y: 0 },
+    exit: { x: centerX, y: BOX_HEIGHT - 1 },
+    ops: [
+      { type: 'box', x: 0, y: 0, width, height: BOX_HEIGHT, cornerStyle: 'sloped', opaque: true, layer: 'node' },
+      { type: 'text', x: centerX, y: 1, text, align: 'center', layer: 'node' },
     ],
   }
 }
@@ -98,67 +100,86 @@ function shiftBlock(block: ActivityTextBlock, dx: number, dy: number): ActivityT
   }
 }
 
+function v2Line(
+  from: Point,
+  to: Point,
+  extra: Pick<TextDiagramLineOp, 'stroke' | 'startMarker' | 'endMarker'> = {},
+): TextDiagramLineOp {
+  return { type: 'line', from, to, ...extra, layer: 'edge' }
+}
+
+function v2Text(
+  x: number,
+  y: number,
+  text: string,
+  align?: 'left' | 'center' | 'right',
+  layer: 'node' | 'overlay' = 'node',
+): TextDiagramOp {
+  return align ? { type: 'text', x, y, text, align, layer } : { type: 'text', x, y, text, layer }
+}
+
 function connect(ops: TextDiagramOp[], from: Point, to: Point, label = '') {
   const pushLine = (
     lineFrom: Point,
     lineTo: Point,
-    extra: Pick<Extract<TextDiagramOp, { type: 'line' }>, 'stroke' | 'startHead' | 'endHead'> = {},
+    extra: Pick<TextDiagramLineOp, 'stroke' | 'startMarker' | 'endMarker'> = {},
   ) => {
     if (lineFrom.x === lineTo.x && lineFrom.y === lineTo.y) return
-    ops.push(lineOp(lineFrom, lineTo, extra))
+    ops.push(v2Line(lineFrom, lineTo, extra))
   }
 
   if (from.x === to.x) {
     const startY = Math.min(from.y + 1, to.y)
     const endY = Math.max(startY, to.y - 1)
-    pushLine({ x: from.x, y: startY }, { x: to.x, y: endY }, { endHead: 'filled' })
-    if (label) ops.push(textOp(from.x + 2, Math.max(from.y + 1, to.y - 1), label))
+    pushLine({ x: from.x, y: startY }, { x: to.x, y: endY }, { endMarker: 'arrow' })
+    if (label) ops.push(v2Text(from.x + 2, Math.max(from.y + 1, to.y - 1), label))
     return
   }
 
   const midY = Math.floor((from.y + to.y) / 2)
   if (midY > from.y) pushLine({ x: from.x, y: from.y + 1 }, { x: from.x, y: midY })
   pushLine({ x: from.x, y: midY }, { x: to.x, y: midY })
-  pushLine({ x: to.x, y: midY }, { x: to.x, y: to.y - 1 }, { endHead: 'filled' })
+  pushLine({ x: to.x, y: midY }, { x: to.x, y: to.y - 1 }, { endMarker: 'arrow' })
   if (label) {
-    const labelX = to.x >= from.x ? to.x + 2 : to.x - widthOf(label) - 1
-    ops.push(textOp(labelX, midY + 1, label))
+    const labelX = to.x >= from.x ? to.x + 2 : to.x - stringCellWidth(label) - 1
+    ops.push(v2Text(labelX, midY + 1, label))
   }
 }
 
 function connectDecisionBranchStart(ops: TextDiagramOp[], from: Point, to: Point, label = '') {
   const busY = to.y - 2
   const arrowY = to.y - 1
-  ops.push(lineOp({ x: from.x, y: from.y + 1 }, { x: from.x, y: busY }))
+  ops.push(v2Line({ x: from.x, y: from.y + 1 }, { x: from.x, y: busY }))
   if (to.x < from.x) {
-    ops.push(lineOp({ x: from.x, y: busY }, { x: to.x, y: busY }))
+    ops.push(v2Line({ x: from.x, y: busY }, { x: to.x, y: busY }))
   } else if (to.x > from.x) {
-    ops.push(lineOp({ x: from.x, y: busY }, { x: to.x, y: busY }))
+    ops.push(v2Line({ x: from.x, y: busY }, { x: to.x, y: busY }))
   }
 
   if (label) {
+    const labelW = stringCellWidth(label)
     if (to.x < from.x) {
-      const labelX = Math.max(0, to.x - widthOf(label) - 3)
-      ops.push(textOp(labelX, arrowY, label))
-      ops.push(lineOp({ x: labelX + widthOf(label) + 1, y: arrowY }, { x: to.x - 1, y: arrowY }))
+      const labelX = Math.max(0, to.x - labelW - 3)
+      ops.push(v2Text(labelX, arrowY, label))
+      ops.push(v2Line({ x: labelX + labelW + 1, y: arrowY }, { x: to.x - 1, y: arrowY }))
     } else {
       const labelX = to.x + 3
-      ops.push(lineOp({ x: to.x + 1, y: arrowY }, { x: labelX - 1, y: arrowY }))
-      ops.push(textOp(labelX, arrowY, label))
+      ops.push(v2Line({ x: to.x + 1, y: arrowY }, { x: labelX - 1, y: arrowY }))
+      ops.push(v2Text(labelX, arrowY, label))
     }
   }
 
-  ops.push(lineOp({ x: to.x, y: busY }, { x: to.x, y: arrowY }, { endHead: 'filled' }))
+  ops.push(v2Line({ x: to.x, y: busY }, { x: to.x, y: arrowY }, { endMarker: 'arrow' }))
 }
 
 function connectBranchJoin(ops: TextDiagramOp[], from: Point, to: Point) {
   if (from.x === to.x) {
-    ops.push(lineOp({ x: from.x, y: from.y + 1 }, to))
+    ops.push(v2Line({ x: from.x, y: from.y + 1 }, to))
     return
   }
 
-  ops.push(lineOp({ x: from.x, y: from.y + 1 }, { x: from.x, y: to.y }))
-  ops.push(lineOp({ x: from.x, y: to.y }, to))
+  ops.push(v2Line({ x: from.x, y: from.y + 1 }, { x: from.x, y: to.y }))
+  ops.push(v2Line({ x: from.x, y: to.y }, to))
 }
 
 function stackBlocks(blocks: ActivityTextBlock[], labels: string[] = []): ActivityTextBlock {
@@ -281,11 +302,11 @@ function whileBlock(wh: While, renderSteps: (steps: Step[]) => ActivityTextBlock
   const loopBottomY = stacked.exit.y + 1
   const headRightX = Math.floor((stacked.width - head.width) / 2) + head.width
   const headMiddleY = head.entry.y + 1
-  ops.push(lineOp({ x: stacked.exit.x, y: stacked.exit.y + 1 }, { x: stacked.exit.x, y: loopBottomY }))
-  ops.push(lineOp({ x: stacked.exit.x, y: loopBottomY }, { x: returnX, y: loopBottomY }))
-  ops.push(lineOp({ x: returnX, y: loopBottomY }, { x: returnX, y: headMiddleY }))
-  ops.push(lineOp({ x: returnX, y: headMiddleY }, { x: headRightX + 1, y: headMiddleY }, { endHead: 'filled' }))
-  if (wh.denyLabel) ops.push(textOp(head.exit.x + 2, head.exit.y + 1, wh.denyLabel))
+  ops.push(v2Line({ x: stacked.exit.x, y: stacked.exit.y + 1 }, { x: stacked.exit.x, y: loopBottomY }))
+  ops.push(v2Line({ x: stacked.exit.x, y: loopBottomY }, { x: returnX, y: loopBottomY }))
+  ops.push(v2Line({ x: returnX, y: loopBottomY }, { x: returnX, y: headMiddleY }))
+  ops.push(v2Line({ x: returnX, y: headMiddleY }, { x: headRightX + 1, y: headMiddleY }, { endMarker: 'arrow' }))
+  if (wh.denyLabel) ops.push(v2Text(head.exit.x + 2, head.exit.y + 1, wh.denyLabel))
   return { ...stacked, height: Math.max(stacked.height, loopBottomY + 1), width: returnX + 1, ops }
 }
 
@@ -298,10 +319,10 @@ function repeatBlock(repeat: Repeat, renderSteps: (steps: Step[]) => ActivityTex
   const first = blocks.length ? stacked.entry : { x: 0, y: 0 }
   const decisionExit = stacked.exit
   const returnX = 0
-  ops.push(lineOp({ x: decisionExit.x, y: decisionExit.y }, { x: returnX, y: decisionExit.y }))
-  ops.push(lineOp({ x: returnX, y: decisionExit.y }, { x: returnX, y: first.y + 1 }))
-  ops.push(lineOp({ x: returnX, y: first.y + 1 }, { x: first.x - 1, y: first.y + 1 }, { endHead: 'filled' }))
-  if (repeat.confirmLabel) ops.push(textOp(1, decisionExit.y - 1, repeat.confirmLabel))
+  ops.push(v2Line({ x: decisionExit.x, y: decisionExit.y }, { x: returnX, y: decisionExit.y }))
+  ops.push(v2Line({ x: returnX, y: decisionExit.y }, { x: returnX, y: first.y + 1 }))
+  ops.push(v2Line({ x: returnX, y: first.y + 1 }, { x: first.x - 1, y: first.y + 1 }, { endMarker: 'arrow' }))
+  if (repeat.confirmLabel) ops.push(v2Text(1, decisionExit.y - 1, repeat.confirmLabel))
   return {
     ...stacked,
     exit: decisionExit,
@@ -321,15 +342,15 @@ function forkBlock(fork: Fork, renderStep: (step: Step) => ActivityTextBlock): A
   }))
   const block = branchBlock(branches, boxBlock('fork'))
   const ops = block.ops.filter(op => !(op.type === 'text' && op.text === 'fork'))
-  ops.push(lineOp({ x: 1, y: 1 }, { x: block.width - 2, y: 1 }))
-  if (!fork.shouldMerge) ops.push(lineOp({ x: 1, y: block.exit.y }, { x: block.width - 2, y: block.exit.y }))
+  ops.push(v2Line({ x: 1, y: 1 }, { x: block.width - 2, y: 1 }))
+  if (!fork.shouldMerge) ops.push(v2Line({ x: 1, y: block.exit.y }, { x: block.width - 2, y: block.exit.y }))
   return { ...block, ops }
 }
 
 function groupBlock(group: AGroup, renderSteps: (steps: Step[]) => ActivityTextBlock): ActivityTextBlock {
   const child = renderSteps(group.children)
   const label = group.label || group.name
-  const width = Math.max(child.width + FRAME_PAD_X * 2, widthOf(label) + 4)
+  const width = Math.max(child.width + FRAME_PAD_X * 2, stringCellWidth(label) + 4)
   const shiftedChild = shiftBlock(child, Math.floor((width - child.width) / 2), FRAME_PAD_TOP)
   const height = shiftedChild.height + FRAME_PAD_TOP + FRAME_PAD_BOTTOM
   return {
@@ -337,7 +358,11 @@ function groupBlock(group: AGroup, renderSteps: (steps: Step[]) => ActivityTextB
     height,
     entry: shiftedChild.entry,
     exit: shiftedChild.exit,
-    ops: [rectOp(0, 0, width, height, 'dashed'), textOp(2, 0, label), ...shiftedChild.ops],
+    ops: [
+      { type: 'box', x: 0, y: 0, width, height, stroke: 'dashed', opaque: false, layer: 'bg' },
+      v2Text(2, 0, label),
+      ...shiftedChild.ops,
+    ],
   }
 }
 
@@ -362,7 +387,7 @@ function attachNotes(block: ActivityTextBlock, notes: Note[], placement: string 
     ? { x: noteX + noteBlock.width - 1, y: connectorY }
     : { x: mainX + block.width - 1, y: connectorY }
   const connectorTo = noteOnLeft ? { x: mainX, y: connectorY } : { x: noteX, y: connectorY }
-  ops.push(lineOp(connectorFrom, connectorTo, { stroke: 'dashed' }))
+  ops.push(v2Line(connectorFrom, connectorTo, { stroke: 'dashed' }))
   return {
     width,
     height: Math.max(main.height, note.height + noteY),
@@ -436,8 +461,8 @@ export function toActivityTextDiagramPlan(ir: ActivityDiagramIR): TextDiagramPla
   const orphanNotes = ir.notes.filter(note => !note.target).map(note => noteBox(note))
   const fullBody = orphanNotes.length ? stackBlocks([body, ...orphanNotes]) : body
   const ops = fullBody.ops.slice()
-  if (ir.title) ops.unshift(textOp(Math.floor(fullBody.width / 2), 0, ir.title, 'center'))
-  const size = measureTextDiagramOps(ops, Math.max(fullBody.width, widthOf(ir.title || '')))
+  if (ir.title) ops.unshift(v2Text(Math.floor(fullBody.width / 2), 0, ir.title, 'center', 'overlay'))
+  const size = measureTextDiagramOps(ops, Math.max(fullBody.width, stringCellWidth(ir.title || '')))
 
   return {
     width: size.width,

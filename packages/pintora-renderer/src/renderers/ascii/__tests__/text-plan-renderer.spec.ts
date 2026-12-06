@@ -7,10 +7,10 @@ describe('renderTextDiagramPlan', () => {
       width: 24,
       height: 8,
       ops: [
-        { type: 'rect', x: 0, y: 0, width: 10, height: 3 },
+        { type: 'box', x: 0, y: 0, width: 10, height: 3 },
         { type: 'text', x: 5, y: 1, text: 'User', align: 'center' },
-        { type: 'line', from: { x: 2, y: 5 }, to: { x: 16, y: 5 }, stroke: 'dashed', endHead: 'open' },
-        { type: 'line', from: { x: 18, y: 1 }, to: { x: 18, y: 5 }, stroke: 'solid', endHead: 'filled' },
+        { type: 'line', from: { x: 2, y: 5 }, to: { x: 16, y: 5 }, stroke: 'dashed', endMarker: 'open-arrow' },
+        { type: 'line', from: { x: 18, y: 1 }, to: { x: 18, y: 5 }, stroke: 'solid', endMarker: 'arrow' },
         { type: 'fill', x: 20, y: 2, width: 1, height: 3, char: '|' },
       ],
     }
@@ -85,7 +85,7 @@ describe('renderTextDiagramPlan', () => {
     const plan: TextDiagramPlan = {
       width: 8,
       height: 4,
-      ops: [{ type: 'rect', x: 0, y: 0, width: 8, height: 4, stroke: 'dashed' }],
+      ops: [{ type: 'box', x: 0, y: 0, width: 8, height: 4, stroke: 'dashed' }],
     }
 
     const text = renderTextDiagramPlan(plan)
@@ -99,7 +99,7 @@ describe('renderTextDiagramPlan', () => {
       width: 14,
       height: 3,
       ops: [
-        { type: 'rect', x: 0, y: 0, width: 14, height: 3 },
+        { type: 'box', x: 0, y: 0, width: 14, height: 3 },
         { type: 'text', x: 7, y: 1, text: '客户', align: 'center' },
         { type: 'text', x: 9, y: 1, text: 'A' },
       ],

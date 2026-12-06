@@ -1,9 +1,10 @@
-import type { TextDiagramOp, TextDiagramPlan } from '@pintora/core'
+import { stringCellWidth } from '@pintora/core'
+import type { TextCharset, TextDiagramOp, TextDiagramPlan } from '@pintora/core'
 import { scaleTime } from 'd3-scale'
 import dayjs from 'dayjs'
 import { defaultConfig, type GanttConf } from '../config'
 import { GanttIR, getAxisTimeInterval, Task } from '../db'
-import { fillOp, lineOp, measureTextDiagramOps, textOp, widthOf } from '../../util/text-diagram'
+import { measureTextDiagramOps } from '../../util/text-diagram'
 
 const LABEL_GAP = 2
 const MIN_TIMELINE_WIDTH = 24
@@ -13,12 +14,16 @@ const TITLE_GAP = 2
 const AXIS_TO_BODY_GAP = 2
 const SECTION_PREFIX = '['
 const SECTION_SUFFIX = ']'
-const BAR_CHAR = '█'
-const DONE_BAR_CHAR = '▓'
-const MILESTONE_CHAR = '◆'
+const BAR_CHAR_UNICODE = '█'
+const DONE_BAR_CHAR_UNICODE = '▓'
+const MILESTONE_CHAR_UNICODE = '◆'
+const BAR_CHAR_ASCII = '#'
+const DONE_BAR_CHAR_ASCII = '='
+const MILESTONE_CHAR_ASCII = '*'
 
 type GanttTextPlanOptions = {
   conf?: Partial<GanttConf>
+  charset?: TextCharset
 }
 
 type TextTask = Task & {
@@ -41,8 +46,8 @@ function orderedTasks(ir: GanttIR): TextTask[] {
 
 function maxTaskTextWidth(tasks: TextTask[]) {
   return tasks.reduce((maxWidth, task) => {
-    const sectionWidth = task.section ? widthOf(`${SECTION_PREFIX}${task.section}${SECTION_SUFFIX}`) : 0
-    return Math.max(maxWidth, sectionWidth, widthOf(task.label))
+    const sectionWidth = task.section ? stringCellWidth(`${SECTION_PREFIX}${task.section}${SECTION_SUFFIX}`) : 0
+    return Math.max(maxWidth, sectionWidth, stringCellWidth(task.label))
   }, 0)
 }
 
@@ -69,7 +74,7 @@ function getTimelineTicks(ir: GanttIR, conf: Partial<GanttConf>, start: Date, en
 }
 
 function getTimelineWidth(ticks: Array<{ label: string }>, tasks: TextTask[]) {
-  const maxTickLabelWidth = ticks.reduce((maxWidth, tick) => Math.max(maxWidth, widthOf(tick.label)), 0)
+  const maxTickLabelWidth = ticks.reduce((maxWidth, tick) => Math.max(maxWidth, stringCellWidth(tick.label)), 0)
   const tickDrivenWidth = Math.max(0, ticks.length - 1) * (maxTickLabelWidth + MIN_TICK_GAP)
   const taskDrivenWidth = Math.max(MIN_TIMELINE_WIDTH, tasks.length * 6)
   return Math.min(MAX_TIMELINE_WIDTH, Math.max(MIN_TIMELINE_WIDTH, tickDrivenWidth, taskDrivenWidth))
@@ -99,17 +104,23 @@ function pushAxisOps(
   const timelineLeft = labelWidth + LABEL_GAP
   const timelineRight = timelineLeft + timelineWidth - 1
 
-  ops.push(lineOp({ x: timelineLeft, y: axisLineY }, { x: timelineRight, y: axisLineY }))
+  ops.push({
+    type: 'line',
+    from: { x: timelineLeft, y: axisLineY },
+    to: { x: timelineRight, y: axisLineY },
+    layer: 'bg',
+  })
 
   let lastLabelRight = -Infinity
   ticks.forEach(tick => {
     const x = timelineLeft + scale(tick.date)
-    ops.push(lineOp({ x, y: axisLineY }, { x, y: bodyBottomY }))
+    ops.push({ type: 'line', from: { x, y: axisLineY }, to: { x, y: bodyBottomY }, layer: 'bg' })
 
-    const labelLeft = x - Math.floor(widthOf(tick.label) / 2)
+    const tickW = stringCellWidth(tick.label)
+    const labelLeft = x - Math.floor(tickW / 2)
     if (labelLeft > lastLabelRight + MIN_TICK_GAP) {
-      ops.push(textOp(x, axisY, tick.label, 'center'))
-      lastLabelRight = labelLeft + widthOf(tick.label) - 1
+      ops.push({ type: 'text', x, y: axisY, text: tick.label, align: 'center', layer: 'node' })
+      lastLabelRight = labelLeft + tickW - 1
     }
   })
 }
@@ -121,20 +132,36 @@ function pushTaskOps(
     y: number
     timelineLeft: number
     scale: (date: Date) => number
+    charset: TextCharset
   },
 ) {
-  const { y, timelineLeft, scale } = opts
-  ops.push(textOp(2, y, task.label))
+  const { y, timelineLeft, scale, charset } = opts
+  ops.push({ type: 'text', x: 2, y, text: task.label, layer: 'node' })
 
   const startX = timelineLeft + scale(task.startTime)
   const endX = timelineLeft + scale(task.renderEnd)
   if (hasTag(task, 'MILESTONE')) {
-    ops.push(textOp(startX, y, MILESTONE_CHAR, 'center'))
+    const milestoneChar = charset === 'ascii' ? MILESTONE_CHAR_ASCII : MILESTONE_CHAR_UNICODE
+    ops.push({ type: 'fill', x: startX, y, width: 1, height: 1, char: milestoneChar, layer: 'node' })
     return
   }
 
-  const char = hasTag(task, 'DONE') ? DONE_BAR_CHAR : BAR_CHAR
-  ops.push(fillOp(Math.min(startX, endX), y, Math.max(1, Math.abs(endX - startX) + 1), 1, char))
+  const char = hasTag(task, 'DONE')
+    ? charset === 'ascii'
+      ? DONE_BAR_CHAR_ASCII
+      : DONE_BAR_CHAR_UNICODE
+    : charset === 'ascii'
+    ? BAR_CHAR_ASCII
+    : BAR_CHAR_UNICODE
+  ops.push({
+    type: 'fill',
+    x: Math.min(startX, endX),
+    y,
+    width: Math.max(1, Math.abs(endX - startX) + 1),
+    height: 1,
+    char,
+    layer: 'node',
+  })
 }
 
 function pushMarkDateOps(
@@ -153,18 +180,28 @@ function pushMarkDateOps(
   ir.markDates.forEach(date => {
     if (!isValidDate(date) || Number(date) < Number(start) || Number(date) > Number(end)) return
     const x = timelineLeft + scale(date)
-    ops.push(lineOp({ x, y: topY }, { x, y: bottomY }, { stroke: 'dashed' }))
+    ops.push({ type: 'line', from: { x, y: topY }, to: { x, y: bottomY }, stroke: 'dashed', layer: 'edge' })
   })
 }
 
 export function toGanttTextDiagramPlan(ir: GanttIR, options: GanttTextPlanOptions = {}): TextDiagramPlan {
   const tasks = orderedTasks(ir)
   const title = ir.attrs.title?.trim()
+  const charset: TextCharset = options.charset ?? 'unicode'
   const ops: TextDiagramOp[] = []
 
   if (!tasks.length) {
-    if (title) ops.push(textOp(Math.floor(widthOf(title) / 2), 0, title, 'center'))
-    const measured = measureTextDiagramOps(ops, Math.max(1, title ? widthOf(title) : 1))
+    if (title) {
+      ops.push({
+        type: 'text',
+        x: Math.floor(stringCellWidth(title) / 2),
+        y: 0,
+        text: title,
+        align: 'center',
+        layer: 'overlay',
+      })
+    }
+    const measured = measureTextDiagramOps(ops, Math.max(1, title ? stringCellWidth(title) : 1))
     return { ...measured, ops }
   }
 
@@ -173,7 +210,7 @@ export function toGanttTextDiagramPlan(ir: GanttIR, options: GanttTextPlanOption
   const ticks = getTimelineTicks(ir, conf, start, end)
   const timelineWidth = getTimelineWidth(ticks, tasks)
   const labelWidth = Math.max(maxTaskTextWidth(tasks) + 2, 8)
-  const width = Math.max(labelWidth + LABEL_GAP + timelineWidth, title ? widthOf(title) : 0)
+  const width = Math.max(labelWidth + LABEL_GAP + timelineWidth, title ? stringCellWidth(title) : 0)
   const timelineLeft = labelWidth + LABEL_GAP
   const timeScale = scaleTime()
     .domain([start, end])
@@ -182,7 +219,7 @@ export function toGanttTextDiagramPlan(ir: GanttIR, options: GanttTextPlanOption
 
   let cursorY = 0
   if (title) {
-    ops.push(textOp(Math.floor(width / 2), cursorY, title, 'center'))
+    ops.push({ type: 'text', x: Math.floor(width / 2), y: cursorY, text: title, align: 'center', layer: 'overlay' })
     cursorY += TITLE_GAP
   }
 
@@ -192,11 +229,11 @@ export function toGanttTextDiagramPlan(ir: GanttIR, options: GanttTextPlanOption
   let previousSection: string | undefined
   tasks.forEach(task => {
     if (task.section && task.section !== previousSection) {
-      ops.push(textOp(0, cursorY, sectionLabel(task.section)))
+      ops.push({ type: 'text', x: 0, y: cursorY, text: sectionLabel(task.section), layer: 'node' })
       cursorY += 1
       previousSection = task.section
     }
-    pushTaskOps(ops, task, { y: cursorY, timelineLeft, scale })
+    pushTaskOps(ops, task, { y: cursorY, timelineLeft, scale, charset })
     cursorY += 1
   })
 

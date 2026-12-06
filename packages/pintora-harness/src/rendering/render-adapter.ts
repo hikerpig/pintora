@@ -200,15 +200,14 @@ export async function renderHarnessSvg(opts: HarnessRenderSvgOptions) {
 }
 
 export async function renderHarnessAscii(opts: HarnessRenderOptions) {
-  const { renderer, cleanup } = await prepareAsciiRender(opts)
-
-  try {
-    const text = (renderer as any).getTextContent?.() || (renderer.getRootElement() as HTMLElement).textContent || ''
-    const plan = (renderer as any).ir?.rendererData?.ascii?.plan || null
-    return { text, plan }
-  } finally {
-    cleanup()
-  }
+  registerDiagramsForAscii()
+  const { core } = loadPintoraWorkspaceRuntime()
+  const res = core.parseAndDrawText(opts.code, {
+    config: opts.pintoraConfig,
+  })
+  const plan = res?.plan || null
+  const text = plan ? core.renderTextDiagramPlan(plan) : ''
+  return { text, plan }
 }
 
 function registerDiagramsForAscii() {

@@ -263,7 +263,7 @@ export function emitTextDiagramPlan(compacted: CompactedGraphScene): TextDiagram
   let maxY = -Infinity
 
   for (const op of rawOps) {
-    if (op.type === 'box' || op.type === 'rect' || op.type === 'fill') {
+    if (op.type === 'box' || op.type === 'fill') {
       minX = Math.min(minX, op.x)
       minY = Math.min(minY, op.y)
       maxX = Math.max(maxX, op.x + op.width - 1)
@@ -307,7 +307,7 @@ export function emitTextDiagramPlan(compacted: CompactedGraphScene): TextDiagram
         ...(op.dividers ? { dividers: op.dividers.map(d => d + dy) } : {}),
       }
     }
-    if (op.type === 'rect' || op.type === 'fill') {
+    if (op.type === 'fill') {
       return { ...op, x: op.x + dx, y: op.y + dy }
     }
     if (op.type === 'line') {

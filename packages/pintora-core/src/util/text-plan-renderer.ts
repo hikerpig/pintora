@@ -1,12 +1,10 @@
 import type {
   TextCharset,
-  TextDiagramArrowHead,
   TextDiagramBoxOp,
   TextDiagramLayer,
   TextDiagramLineOp,
   TextDiagramOp,
   TextDiagramPlan,
-  TextDiagramRectOp,
   TextDiagramTextOp,
   TextEndpointMarker,
 } from '../types/graphics'
@@ -169,33 +167,11 @@ const ASCII_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Record<Cardinal
   },
 }
 
-function legacyHeadToMarker(head?: TextDiagramArrowHead): TextEndpointMarker | undefined {
-  if (head === 'filled') return 'arrow'
-  if (head === 'open') return 'open-arrow'
-  if (head === 'none') return 'none'
-  return undefined
-}
-
-function normalizeRectOp(op: TextDiagramRectOp): TextDiagramBoxOp {
-  return {
-    type: 'box',
-    x: op.x,
-    y: op.y,
-    width: op.width,
-    height: op.height,
-    stroke: op.stroke,
-    opaque: false,
-    layer: op.layer ?? 'bg',
-  }
-}
-
 function resolveOpLayer(op: TextDiagramOp): TextDiagramLayer {
   if (op.layer) return op.layer
   switch (op.type) {
     case 'box':
       return op.opaque === false ? 'bg' : 'node'
-    case 'rect':
-      return 'bg'
     case 'fill':
       return 'bg'
     case 'line':
@@ -318,8 +294,8 @@ function drawEndpointMarker(
 function drawLine(canvas: TextCanvas, op: TextDiagramLineOp): void {
   const { from, to } = op
   const stroke = op.stroke ?? 'solid'
-  const startMarker = op.startMarker ?? legacyHeadToMarker(op.startHead)
-  const endMarker = op.endMarker ?? legacyHeadToMarker(op.endHead)
+  const startMarker = op.startMarker
+  const endMarker = op.endMarker
 
   if (from.y === to.y) {
     const y = from.y
@@ -366,23 +342,14 @@ export function renderTextDiagramPlan(plan: TextDiagramPlan, opts?: RenderTextPl
   const charset: TextCharset = opts?.charset ?? 'unicode'
   const canvas = new TextCanvas(plan.width, plan.height, charset)
 
-  const isV2Plan = plan.ops.some(op => op.layer !== undefined || op.type === 'box')
-
-  // Temporary v1 bridge (removed in Phase 3): v1 plans without layers/box ops draw
-  // non-text ops in emission order and text ops last.
-  const sortedOps = isV2Plan
-    ? plan.ops
-        .map((op, index) => ({ op, index, rank: LAYER_RANK[resolveOpLayer(op)] }))
-        .sort((a, b) => a.rank - b.rank || a.index - b.index)
-    : plan.ops
-        .map((op, index) => ({ op, index, rank: op.type === 'text' ? 1 : 0 }))
-        .sort((a, b) => a.rank - b.rank || a.index - b.index)
+  // Deterministic layer sort: bg -> edge -> node -> overlay, preserving emission order within each layer
+  const sortedOps = plan.ops
+    .map((op, index) => ({ op, index, rank: LAYER_RANK[resolveOpLayer(op)] }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
 
   for (const { op } of sortedOps) {
     if (op.type === 'box') {
       drawBox(canvas, op)
-    } else if (op.type === 'rect') {
-      drawBox(canvas, normalizeRectOp(op))
     } else if (op.type === 'line') {
       drawLine(canvas, op)
     } else if (op.type === 'fill') {

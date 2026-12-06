@@ -109,8 +109,8 @@ function collectSolidLineDirections(plan: TextDiagramPlan) {
   plan.ops.forEach(op => {
     if (op.type !== 'line' || op.stroke === 'dashed') return
 
-    const skipStart = Boolean(op.startHead)
-    const skipEnd = Boolean(op.endHead)
+    const skipStart = Boolean(op.startMarker && op.startMarker !== 'none')
+    const skipEnd = Boolean(op.endMarker && op.endMarker !== 'none')
     if (op.from.y === op.to.y) {
       const y = op.from.y
       const left = Math.min(op.from.x, op.to.x)
@@ -261,7 +261,7 @@ export function buildAsciiMetrics(text: string, plan?: TextDiagramPlan | null): 
           height: plan.height,
           opCount: plan.ops.length,
           textOpCount: plan.ops.filter(op => op.type === 'text').length,
-          rectOpCount: plan.ops.filter(op => op.type === 'rect').length,
+          rectOpCount: plan.ops.filter(op => op.type === 'box').length,
           lineOpCount: plan.ops.filter(op => op.type === 'line').length,
           adjacentLineJoinCount: countAdjacentLineJoins(text),
           opOutOfBoundsCount: plan.ops.filter(op => isOpOutOfBounds(op, plan)).length,

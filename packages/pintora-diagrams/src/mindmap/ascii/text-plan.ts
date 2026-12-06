@@ -1,12 +1,6 @@
+import { stringCellWidth } from '@pintora/core'
 import type { TextDiagramOp, TextDiagramPlan } from '@pintora/core'
-import {
-  lineOp,
-  measureTextDiagramOps,
-  rectOp,
-  textOp,
-  translateTextDiagramOps,
-  widthOf,
-} from '../../util/text-diagram'
+import { measureTextDiagramOps, translateTextDiagramOps } from '../../util/text-diagram'
 import type { IMMDataTree, MindmapIR, MMItem } from '../db'
 
 type Direction = 'left' | 'right'
@@ -43,7 +37,7 @@ function normalizeLabel(label: string) {
 
 function nodeSize(node: MMItem) {
   const lines = normalizeLabel(node.label)
-  const textWidth = lines.reduce((max, line) => Math.max(max, widthOf(line)), 0)
+  const textWidth = lines.reduce((max, line) => Math.max(max, stringCellWidth(line)), 0)
   return {
     lines,
     width: Math.max(MIN_NODE_WIDTH, textWidth + NODE_PAD_X * 2),
@@ -53,9 +47,16 @@ function nodeSize(node: MMItem) {
 
 function nodeOps(node: MMItem, x: number, y: number) {
   const { lines, width, height } = nodeSize(node)
-  const ops: TextDiagramOp[] = [rectOp(x, y, width, height)]
+  const ops: TextDiagramOp[] = [{ type: 'box', x, y, width, height, opaque: true, layer: 'node' }]
   lines.forEach((line, index) => {
-    ops.push(textOp(x + Math.floor(width / 2), y + NODE_PAD_Y + index, line, 'center'))
+    ops.push({
+      type: 'text',
+      x: x + Math.floor(width / 2),
+      y: y + NODE_PAD_Y + index,
+      text: line,
+      align: 'center',
+      layer: 'node',
+    })
   })
   return ops
 }
@@ -65,9 +66,15 @@ function childNodes(tree: IMMDataTree, node: MMItem) {
 }
 
 function pushConnector(ops: TextDiagramOp[], from: Point, to: Point, direction: Direction) {
-  const pushLine = (lineFrom: Point, lineTo: Point, endHead = false) => {
+  const pushLine = (lineFrom: Point, lineTo: Point, hasArrow = false) => {
     if (lineFrom.x === lineTo.x && lineFrom.y === lineTo.y) return
-    ops.push(lineOp(lineFrom, lineTo, endHead ? { endHead: 'filled' } : {}))
+    ops.push({
+      type: 'line',
+      from: lineFrom,
+      to: lineTo,
+      ...(hasArrow ? { endMarker: 'arrow' as const } : {}),
+      layer: 'edge',
+    })
   }
 
   if (from.y === to.y) {
@@ -218,14 +225,14 @@ function layoutTree(tree: IMMDataTree): TextBlock {
 export function toMindmapTextDiagramPlan(ir: MindmapIR): TextDiagramPlan {
   const treeBlocks = ir.trees.map(layoutTree)
   const title = ir.title?.trim()
-  const titleWidth = title ? widthOf(title) : 0
+  const titleWidth = title ? stringCellWidth(title) : 0
   const contentWidth = treeBlocks.reduce((max, block) => Math.max(max, block.width), 1)
   const width = Math.max(contentWidth, titleWidth, 1)
   const ops: TextDiagramOp[] = []
   let cursorY = 0
 
   if (title) {
-    ops.push(textOp(Math.floor(width / 2), 0, title, 'center'))
+    ops.push({ type: 'text', x: Math.floor(width / 2), y: 0, text: title, align: 'center', layer: 'overlay' })
     cursorY += TITLE_GAP
   }
 

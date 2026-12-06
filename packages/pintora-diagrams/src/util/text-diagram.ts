@@ -22,19 +22,13 @@ export function textOp(x: number, y: number, text: string, align?: 'left' | 'cen
 export function lineOp(
   from: TextDiagramPoint,
   to: TextDiagramPoint,
-  extra: Pick<Extract<TextDiagramOp, { type: 'line' }>, 'stroke' | 'startHead' | 'endHead'> = {},
+  extra: Pick<Extract<TextDiagramOp, { type: 'line' }>, 'stroke' | 'startMarker' | 'endMarker' | 'layer'> = {},
 ): TextDiagramOp {
   return { type: 'line', from, to, ...extra }
 }
 
-export function rectOp(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  stroke?: 'solid' | 'dashed',
-): TextDiagramOp {
-  return stroke ? { type: 'rect', x, y, width, height, stroke } : { type: 'rect', x, y, width, height }
+export function boxOp(x: number, y: number, width: number, height: number, stroke?: 'solid' | 'dashed'): TextDiagramOp {
+  return stroke ? { type: 'box', x, y, width, height, stroke } : { type: 'box', x, y, width, height }
 }
 
 export function fillOp(x: number, y: number, width: number, height: number, char: string): TextDiagramOp {
@@ -55,7 +49,7 @@ export function measureTextDiagramOps(ops: TextDiagramOp[], fallbackWidth = 1) {
       const left = alignedTextLeft(op.x, op.text, op.align)
       width = Math.max(width, left + widthOf(op.text))
       height = Math.max(height, op.y + 1)
-    } else if (op.type === 'box' || op.type === 'rect' || op.type === 'fill') {
+    } else if (op.type === 'box' || op.type === 'fill') {
       width = Math.max(width, op.x + op.width)
       height = Math.max(height, op.y + op.height)
     } else {
@@ -152,7 +146,7 @@ export function snapRouteEndpoints(route: TextDiagramPoint[], source?: TextDiagr
 
 export function drawRoute(
   route: TextDiagramPoint[],
-  extra: Pick<TextDiagramLineOp, 'stroke' | 'startHead' | 'endHead'> = {},
+  extra: Pick<TextDiagramLineOp, 'stroke' | 'startMarker' | 'endMarker' | 'layer'> = {},
 ) {
   const segments: Array<{ from: TextDiagramPoint; to: TextDiagramPoint }> = []
   for (let i = 1; i < route.length; i++) {
@@ -165,8 +159,9 @@ export function drawRoute(
   return segments.map((segment, index) => {
     const segmentExtra = {
       ...(extra.stroke ? { stroke: extra.stroke } : {}),
-      ...(index === 0 && extra.startHead ? { startHead: extra.startHead } : {}),
-      ...(index === segments.length - 1 && extra.endHead ? { endHead: extra.endHead } : {}),
+      ...(extra.layer ? { layer: extra.layer } : {}),
+      ...(index === 0 && extra.startMarker ? { startMarker: extra.startMarker } : {}),
+      ...(index === segments.length - 1 && extra.endMarker ? { endMarker: extra.endMarker } : {}),
     }
     return lineOp(segment.from, segment.to, segmentExtra)
   })
@@ -183,7 +178,7 @@ export function translateTextDiagramOps(ops: TextDiagramOp[], dx: number, dy: nu
         ...(op.dividers ? { dividers: op.dividers.map(d => d + dy) } : {}),
       }
     }
-    if (op.type === 'rect' || op.type === 'fill') return { ...op, x: op.x + dx, y: op.y + dy }
+    if (op.type === 'fill') return { ...op, x: op.x + dx, y: op.y + dy }
     return {
       ...op,
       from: { x: op.from.x + dx, y: op.from.y + dy },

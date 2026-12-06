@@ -1,9 +1,9 @@
 import {
+  boxOp,
   drawRoute,
   lineOp,
   manhattanize,
   measureTextDiagramOps,
-  rectOp,
   snapRouteEndpoints,
   textOp,
 } from '../text-diagram'
@@ -16,12 +16,12 @@ describe('text-diagram helpers', () => {
         { x: 4, y: 1 },
         { x: 4, y: 3 },
       ],
-      { stroke: 'dashed', startHead: 'open', endHead: 'filled' },
+      { stroke: 'dashed', startMarker: 'open-arrow', endMarker: 'arrow' },
     )
 
     expect(ops).toEqual([
-      lineOp({ x: 1, y: 1 }, { x: 4, y: 1 }, { stroke: 'dashed', startHead: 'open' }),
-      lineOp({ x: 4, y: 1 }, { x: 4, y: 3 }, { stroke: 'dashed', endHead: 'filled' }),
+      lineOp({ x: 1, y: 1 }, { x: 4, y: 1 }, { stroke: 'dashed', startMarker: 'open-arrow' }),
+      lineOp({ x: 4, y: 1 }, { x: 4, y: 3 }, { stroke: 'dashed', endMarker: 'arrow' }),
     ])
   })
 
@@ -44,7 +44,7 @@ describe('text-diagram helpers', () => {
 
   it('measures text diagram ops with aligned text extents', () => {
     const size = measureTextDiagramOps([
-      rectOp(0, 0, 4, 3),
+      boxOp(0, 0, 4, 3),
       textOp(8, 1, 'abcd', 'center'),
       textOp(2, 5, '世界', 'right'),
     ])

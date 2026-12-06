@@ -23,8 +23,8 @@ describe('mindmap-artist', () => {
     -- Left Child
     --- Left Leaf
     `)
-    const result = testDraw(code)
-    const plan = result.graphicIR.rendererData?.ascii?.plan
+    const result = pintora.parseAndDrawText(code)
+    const plan = result?.plan
 
     expect(plan).toBeTruthy()
     expect(plan?.ops).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'line' })]))
@@ -55,8 +55,8 @@ describe('mindmap-artist', () => {
     --- Class Diagram
     --- Component Diagram
     `)
-    const result = testDraw(code)
-    const text = renderTextDiagramPlan(result.graphicIR.rendererData!.ascii!.plan!)
+    const result = pintora.parseAndDrawText(code)
+    const text = renderTextDiagramPlan(result!.plan)
     const lines = text.split('\n')
     const classLine = lines.find(line => line.includes('Class Diagram'))!
     const componentLine = lines.find(line => line.includes('Component Diagram'))!
@@ -82,8 +82,8 @@ describe('mindmap-artist', () => {
     --- Class Diagram
     --- Component Diagram
     `)
-    const result = testDraw(code)
-    const textOps = result.graphicIR.rendererData!.ascii!.plan!.ops.filter(op => op.type === 'text')
+    const result = pintora.parseAndDrawText(code)
+    const textOps = result!.plan.ops.filter(op => op.type === 'text')
     const rootText = textOps.find(op => op.text === 'UML Diagrams')!
     const leftText = textOps.find(op => op.text === 'Structural Diagrams')!
 

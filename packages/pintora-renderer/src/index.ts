@@ -1,6 +1,6 @@
 import { GraphicsIR, renderTextDiagramPlan } from '@pintora/core'
 import { IRenderer } from './type'
-import { makeRenderer, RendererType, BaseRenderer, rendererRegistry } from './renderers'
+import { makeRenderer, RendererType, BaseRenderer, AsciiRenderer, mountAsciiText, rendererRegistry } from './renderers'
 import { GraphicEvent } from './event'
 
 export type RenderOptions = {
@@ -9,7 +9,7 @@ export type RenderOptions = {
   onRender?(renderer: IRenderer): void
 }
 
-export { BaseRenderer, rendererRegistry, GraphicEvent, renderTextDiagramPlan }
+export { BaseRenderer, AsciiRenderer, mountAsciiText, rendererRegistry, GraphicEvent, renderTextDiagramPlan }
 export type { IRenderer }
 
 export function render(ir: GraphicsIR, opts: RenderOptions) {

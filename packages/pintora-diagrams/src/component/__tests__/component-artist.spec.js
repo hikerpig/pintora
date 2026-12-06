@@ -4,9 +4,7 @@ import { testDraw, prepareDiagramConfig, stripDrawResultForSnapshot } from '../.
 import { componentDiagram } from '../index'
 
 function stripSvgResultForSnapshot(result) {
-  const ir = stripDrawResultForSnapshot(result)
-  delete ir.rendererData
-  return ir
+  return stripDrawResultForSnapshot(result)
 }
 
 describe('component-artist', () => {

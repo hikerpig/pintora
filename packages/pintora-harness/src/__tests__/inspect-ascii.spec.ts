@@ -16,7 +16,7 @@ describe('runHarnessInspectAscii', () => {
         width: 5,
         height: 3,
         ops: [
-          { type: 'rect', x: 0, y: 0, width: 5, height: 3 },
+          { type: 'box', x: 0, y: 0, width: 5, height: 3 },
           { type: 'text', x: 2, y: 1, text: 'A', align: 'center' },
         ],
       }),
@@ -280,7 +280,7 @@ describe('runHarnessInspectAscii', () => {
         width: 4,
         height: 2,
         ops: [
-          { type: 'line', from: { x: 0, y: 0 }, to: { x: 0, y: 1 }, endHead: 'filled' },
+          { type: 'line', from: { x: 0, y: 0 }, to: { x: 0, y: 1 }, endMarker: 'arrow' },
           { type: 'line', from: { x: 0, y: 1 }, to: { x: 3, y: 1 } },
         ],
       }),
@@ -341,7 +341,7 @@ describe('runHarnessInspectAscii', () => {
         width: 4,
         height: 4,
         ops: [
-          { type: 'rect', x: 0, y: 0, width: 4, height: 3 },
+          { type: 'box', x: 0, y: 0, width: 4, height: 3 },
           { type: 'line', from: { x: 0, y: 3 }, to: { x: 3, y: 3 } },
         ],
       }),

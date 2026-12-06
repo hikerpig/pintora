@@ -1,6 +1,5 @@
-import { diagramRegistry } from '@pintora/core'
+import { diagramRegistry, parseAndDrawText, renderTextDiagramPlan } from '@pintora/core'
 import type { TextDiagramLineOp, TextDiagramOp, TextDiagramPlan, TextDiagramTextOp } from '@pintora/core'
-import { renderTextDiagramPlan } from '@pintora/renderer/renderers/ascii/text-plan-renderer'
 import { EXAMPLES, stripStartEmptyLines } from '@pintora/test-shared'
 import {
   testDraw,
@@ -55,13 +54,13 @@ function countTextLineConflicts(plan: TextDiagramPlan) {
   return count
 }
 
-function hasHorizontalLineBelowAllRects(plan: TextDiagramPlan) {
-  const maxRectBottom = Math.max(
+function hasHorizontalLineBelowAllBoxes(plan: TextDiagramPlan) {
+  const maxBoxBottom = Math.max(
     ...plan.ops
-      .filter((op): op is Extract<TextDiagramOp, { type: 'rect' }> => op.type === 'rect')
+      .filter((op): op is Extract<TextDiagramOp, { type: 'box' }> => op.type === 'box')
       .map(op => op.y + op.height - 1),
   )
-  return plan.ops.some(op => op.type === 'line' && op.from.y === op.to.y && op.from.y > maxRectBottom)
+  return plan.ops.some(op => op.type === 'line' && op.from.y === op.to.y && op.from.y > maxBoxBottom)
 }
 
 function hasLineCell(plan: TextDiagramPlan, x: number, y: number) {
@@ -98,14 +97,14 @@ describe('activity-artist', () => {
     end
     `)
 
-    const result = testDraw(code)
-    const plan = result.graphicIR.rendererData?.ascii?.plan
+    const result = parseAndDrawText(code)
+    const plan = result?.plan
 
     expect(plan).toBeTruthy()
     expect(plan!.ops).toEqual(
       expect.arrayContaining([expect.objectContaining({ type: 'text', text: 'Diagram requested' })]),
     )
-    expect(plan!.ops).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'line', endHead: 'filled' })]))
+    expect(plan!.ops).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'line', endMarker: 'arrow' })]))
 
     const text = renderTextDiagramPlan(plan!)
     expect(text).toContain('ASCII Activity')
@@ -136,8 +135,8 @@ describe('activity-artist', () => {
     end
     `)
 
-    const result = testDraw(code)
-    const plan = result.graphicIR.rendererData?.ascii?.plan
+    const result = parseAndDrawText(code)
+    const plan = result?.plan
     expect(plan).toBeTruthy()
 
     const text = renderTextDiagramPlan(plan!)
@@ -158,19 +157,20 @@ describe('activity-artist', () => {
     endswitch
     `)
 
-    const result = testDraw(code)
-    const plan = result.graphicIR.rendererData?.ascii?.plan
+    const result = parseAndDrawText(code)
+    const plan = result?.plan
     expect(plan).toBeTruthy()
 
     const text = renderTextDiagramPlan(plan!)
     expect(text).toContain('Generate svg')
     expect(text).toContain('Draw canvas')
-    expect(text).toContain('< renderer type >')
+    expect(text).toContain('renderer type')
+    expect(text).toContain('<')
     expect(text).not.toContain('┬')
-    expect(text).toMatch(/< renderer type >[\s\S]*│/)
+    expect(text).toMatch(/renderer type[\s\S]*│/)
     expect(text).toMatch(/svg\s+[├┼┤─]+▼/)
     expect(text).toMatch(/▼[├┼┤─]+canvas/)
-    expect(hasHorizontalLineBelowAllRects(plan!)).toBe(false)
+    expect(hasHorizontalLineBelowAllBoxes(plan!)).toBe(false)
   })
 
   it('keeps switch head clear and connects switch joins to the following end node', () => {
@@ -187,17 +187,17 @@ describe('activity-artist', () => {
     end
     `)
 
-    const result = testDraw(code)
-    const plan = result.graphicIR.rendererData?.ascii?.plan
+    const result = parseAndDrawText(code)
+    const plan = result?.plan
     expect(plan).toBeTruthy()
     const text = renderTextDiagramPlan(plan!)
 
     const switchLabel = plan!.ops.find(
-      (op): op is TextDiagramTextOp => op.type === 'text' && op.text === '< renderer type >',
+      (op): op is TextDiagramTextOp => op.type === 'text' && op.text === 'renderer type',
     )
-    const endRect = plan!.ops.find(
-      (op): op is Extract<TextDiagramOp, { type: 'rect' }> =>
-        op.type === 'rect' &&
+    const endBox = plan!.ops.find(
+      (op): op is Extract<TextDiagramOp, { type: 'box' }> =>
+        op.type === 'box' &&
         plan!.ops.some(
           text =>
             text.type === 'text' &&
@@ -210,7 +210,7 @@ describe('activity-artist', () => {
     )
 
     expect(switchLabel).toBeTruthy()
-    expect(endRect).toBeTruthy()
+    expect(endBox).toBeTruthy()
     expect(hasVerticalLineCell(plan!, switchLabel!.x, switchLabel!.y + 1)).toBe(false)
     expect(text).not.toMatch(/[│┆][─╌]{2,}/)
     expect(text).not.toMatch(/[─╌]{2,}[│┆]/)
@@ -219,10 +219,10 @@ describe('activity-artist', () => {
     const centerX = switchLabel!.x
     const mergeY = Math.max(
       ...plan!.ops
-        .filter((op): op is TextDiagramLineOp => op.type === 'line' && op.from.y === op.to.y && op.from.y < endRect!.y)
+        .filter((op): op is TextDiagramLineOp => op.type === 'line' && op.from.y === op.to.y && op.from.y < endBox!.y)
         .map(op => op.from.y),
     )
-    for (let y = mergeY + 1; y < endRect!.y; y++) {
+    for (let y = mergeY + 1; y < endBox!.y; y++) {
       expect(hasLineCell(plan!, centerX, y)).toBe(true)
     }
   })
@@ -244,16 +244,17 @@ describe('activity-artist', () => {
     end
     `)
 
-    const result = testDraw(code)
-    const plan = result.graphicIR.rendererData?.ascii?.plan
+    const result = parseAndDrawText(code)
+    const plan = result?.plan
     expect(plan).toBeTruthy()
 
     const text = renderTextDiagramPlan(plan!)
     const conditionLabel = plan!.ops.find(
-      (op): op is TextDiagramTextOp => op.type === 'text' && op.text === '< diagram registered ? >',
+      (op): op is TextDiagramTextOp => op.type === 'text' && op.text === 'diagram registered ?',
     )
     expect(conditionLabel).toBeTruthy()
-    expect(text).toContain('< diagram registered ? >')
+    expect(text).toContain('diagram registered ?')
+    expect(text).toContain('<')
     expect(text).not.toContain('│ diagram registered ? │')
     expect(hasVerticalLineCell(plan!, conditionLabel!.x, conditionLabel!.y + 2)).toBe(true)
   })
@@ -275,7 +276,6 @@ describe('activity-artist', () => {
     end
     `)
     const ir = stripDrawResultForSnapshot(testDraw(code))
-    delete ir.rendererData
     expect(ir).toMatchSnapshot()
   })
 
@@ -293,7 +293,6 @@ describe('activity-artist', () => {
     end
     `)
     const ir = stripDrawResultForSnapshot(testDraw(code))
-    delete ir.rendererData
     expect(ir).toMatchSnapshot()
   })
 
