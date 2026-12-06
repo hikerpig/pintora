@@ -32,6 +32,9 @@ const unicodeText = pintora.renderToText(code)
 
 // Pure 7-bit ASCII
 const asciiText = pintora.renderToText(code, { charset: 'ascii' })
+
+// ANSI colored output for terminals ('ansi16' | 'ansi256' | 'truecolor')
+const coloredText = pintora.renderToText(code, { colorMode: 'truecolor' })
 ```
 
 ### Browser DOM
@@ -78,6 +81,9 @@ pintora render -i diagram.pintora -o diagram.txt
 
 # Pure 7-bit ASCII output
 pintora render -i diagram.pintora -o diagram.txt --charset ascii
+
+# ANSI colored output for terminals (honors NO_COLOR)
+pintora render -i diagram.pintora -o diagram.txt --text-color truecolor
 ```
 
 ### Node.js Programmatic API (`@pintora/cli`)
@@ -91,6 +97,7 @@ const text = await renderToText({
   code,
   charset: 'ascii',
   maxWidth: 80,
+  colorMode: 'ansi16',
 })
 
 // Equivalent via render():
@@ -111,7 +118,8 @@ const sameText = await render({
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `charset` | `'unicode' \| 'ascii'` | `'unicode'` | Character set used for boxes, borders, lines, and arrowheads. `'unicode'` uses box-drawing characters (`┌ ─ ┐ │ ▶`); `'ascii'` uses pure 7-bit ASCII (`+ - \| >`). |
-| `maxWidth` | `number` (positive integer) | `undefined` | Optional target maximum width in monospace columns. When the default layout exceeds `maxWidth`, Pintora retries once with compact spacing. Content is never cropped; if the intrinsic minimum width still exceeds `maxWidth`, Pintora emits a warning and returns the full diagram. |
+| `maxWidth` | `number` (positive integer) | `undefined` | Optional target maximum width in monospace columns. When the default layout exceeds `maxWidth`, Pintora retries once with compact spacing and word/CJK-safe soft wrapping. Content is never cropped; if the intrinsic minimum width still exceeds `maxWidth`, Pintora emits a warning and returns the full diagram. |
+| `colorMode` | `'none' \| 'ansi16' \| 'ansi256' \| 'truecolor'` | `'none'` | Opt-in ANSI SGR terminal coloring by semantic role (dimmed borders/dividers, slate edges, cyan/blue markers & active lifelines, bold titles, default foreground labels). Defaults to `'none'` (zero ANSI escape codes). CLI `--text-color` honors the [`NO_COLOR`](https://no-color.org/) environment variable. |
 
 ### Global & Per-Render Config
 
@@ -124,6 +132,7 @@ pintora.setConfig({
     textRenderer: {
       charset: 'unicode',
       maxWidth: 80,
+      colorMode: 'none',
     },
   },
 })
@@ -137,7 +146,8 @@ You can also control text rendering options directly inside the Pintora DSL usin
 | --- | --- | --- |
 | `@param textCharset` | `@param textCharset ascii` | Sets `charset` (`unicode` or `ascii`) for this diagram. |
 | `@param textMaxWidth` / `@param maxWidth` | `@param textMaxWidth 80` | Sets `maxWidth` (positive integer) for this diagram. |
-| `@config(...)` | `@config({ "core": { "textRenderer": { "charset": "ascii", "maxWidth": 80 } } })` | Overrides `core.textRenderer` for this diagram via JSON config. |
+| `@param textColor` | `@param textColor truecolor` | Sets `colorMode` (`none`, `ansi16`, `ansi256`, or `truecolor`) for this diagram. |
+| `@config(...)` | `@config({ "core": { "textRenderer": { "charset": "ascii", "maxWidth": 80, "colorMode": "ansi16" } } })` | Overrides `core.textRenderer` for this diagram via JSON config. |
 
 ```pintora play renderer=ascii charset=ascii
 sequenceDiagram
@@ -149,14 +159,14 @@ sequenceDiagram
 
 ### Option Precedence
 
-When the same option (`charset` or `maxWidth`) is specified in multiple places, Pintora resolves it in the following order (highest priority first):
+When the same option (`charset`, `maxWidth`, or `colorMode`) is specified in multiple places, Pintora resolves it in the following order (highest priority first):
 
-1. Direct call option (`opts.charset` / `opts.maxWidth` in `renderToText`, or `--charset` in CLI)
-2. In-DSL `@param` (`@param textCharset`, `@param textMaxWidth` / `@param maxWidth`)
+1. Direct call option (`opts.charset` / `opts.maxWidth` / `opts.colorMode` in `renderToText`, or `--charset` / `--text-color` in CLI)
+2. In-DSL `@param` (`@param textCharset`, `@param textMaxWidth` / `@param maxWidth`, `@param textColor`)
 3. In-DSL `@config({ "core": { "textRenderer": ... } })`
 4. Per-call `config.core.textRenderer` passed to `renderToText` / `renderTo` / `render`
 5. Global `setConfig({ core: { textRenderer: ... } })`
-6. Built-in default (`charset: 'unicode'`, `maxWidth: undefined`)
+6. Built-in default (`charset: 'unicode'`, `maxWidth: undefined`, `colorMode: 'none'`)
 
 ### Relevant Diagram Configs
 
@@ -274,5 +284,5 @@ classDiagram
 ## Notes & Limitations
 
 - **Monospace font required**: Plain-text alignment assumes a monospace font. Wide characters (such as CJK glyphs and emoji) are measured by terminal cell width so box borders stay aligned.
-- **No styling / theme colors**: Theme colors, backgrounds, and font styles do not apply to plain-text output.
+- **Theme colors vs ANSI terminal coloring**: Pintora diagram themes (`themeConfig`) do not apply to plain-text output. For terminal output, use opt-in `colorMode` (`ansi16` / `ansi256` / `truecolor`) to colorize borders, edges, markers, titles, and active lifelines.
 - **No interactive events**: `AsciiRenderer` outputs a static `<pre>` element and does not emit `DiagramEvent` callbacks.

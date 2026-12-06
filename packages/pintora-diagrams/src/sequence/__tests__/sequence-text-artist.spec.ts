@@ -135,12 +135,14 @@ sequenceDiagram
     expect(uni).toContain('2. second')
   })
 
-  it('renders participant classifiers, distinct ascii open/filled arrows, and visible activation bars', () => {
+  it('renders participant classifiers, distinct ascii open/filled arrows, heavy/double nested activations, and maxWidth wrapping', () => {
     const code = `
 sequenceDiagram
   participant [<actor> User]
   participant [<database> DB]
   User->>+DB: query
+  DB->>+DB: nested call
+  DB-->>-DB: inner done
   DB->User: ack
   DB-->>-User: done
 `
@@ -148,15 +150,25 @@ sequenceDiagram
     expect(uni).toContain('<<actor>>')
     expect(uni).toContain('<<database>>')
     expect(uni).toContain('┃')
+    expect(uni).toContain('║')
     expect(uni).toContain('▶')
     expect(uni).toContain('◁')
 
     const asc = renderToText(code, { charset: 'ascii' })
     expect(asc).toContain('<<actor>>')
     expect(asc).toContain('<<database>>')
-    expect(asc).toContain('#')
     expect(asc).toContain('>')
     expect(asc).toContain('(')
-    expect(asc).not.toMatch(/[┌┐└┘─│┃▶◀▷◁]/)
+    expect(asc).not.toMatch(/[┌┐└┘─│┃║▶◀▷◁]/)
+
+    const longMsgCode = `
+sequenceDiagram
+  Client->>Server: This is a very long multi word request message that should wrap under maxWidth
+`
+    const wide = renderToText(longMsgCode)
+    const wrapped = renderToText(longMsgCode, { maxWidth: 45 })
+    const wideCols = Math.max(...wide.split('\n').map(l => l.length))
+    const wrappedCols = Math.max(...wrapped.split('\n').map(l => l.length))
+    expect(wrappedCols).toBeLessThan(wideCols)
   })
 })

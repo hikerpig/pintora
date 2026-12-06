@@ -81,7 +81,8 @@ export function emitTextDiagramPlan(compacted: CompactedGraphScene): TextDiagram
   for (const re of routedEdges) {
     const { measuredEdge, route, labelPoint, startLabelPoint, startLabelAlign, endLabelPoint, endLabelAlign } = re
     const { edge } = measuredEdge
-    const stroke = edge.stroke === 'dashed' ? 'dashed' : 'solid'
+    const stroke = edge.stroke === 'invis' ? 'solid' : edge.stroke
+    const junctionGroup = edge.bundleGroup ?? edge.id
 
     const segments: Array<{ from: { x: number; y: number }; to: { x: number; y: number } }> = []
     for (let i = 1; i < route.length; i++) {
@@ -104,6 +105,8 @@ export function emitTextDiagramPlan(compacted: CompactedGraphScene): TextDiagram
           ? { endMarker: edge.endMarker }
           : {}),
         layer: 'edge',
+        role: 'edge',
+        junctionGroup,
       })
     })
 
@@ -288,7 +291,17 @@ export function emitTextDiagramPlan(compacted: CompactedGraphScene): TextDiagram
       return {
         width: titleW,
         height: 1,
-        ops: [{ type: 'text', x: Math.floor(titleW / 2), y: 0, text: scene.title, align: 'center', layer: 'overlay' }],
+        ops: [
+          {
+            type: 'text',
+            x: Math.floor(titleW / 2),
+            y: 0,
+            text: scene.title,
+            align: 'center',
+            layer: 'overlay',
+            role: 'title',
+          },
+        ],
       }
     }
     return { width: 1, height: 1, ops: [] }
@@ -333,6 +346,7 @@ export function emitTextDiagramPlan(compacted: CompactedGraphScene): TextDiagram
       text: scene.title,
       align: 'center',
       layer: 'overlay',
+      role: 'title',
     })
   }
 

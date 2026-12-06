@@ -41,7 +41,8 @@ Once all phases pass verification and CR:
 2. **ADR (only if needed)**: Record major architectural trade-offs with long-term consequences in `docs/adr/NNNN-<topic>.md`.
 3. **Sync Navigation**: Update `AGENTS.md`, package `AGENTS.md`, `docs/README.md`, and affected skills.
 4. **Close & Archive**:
-   - Append `## Delivery & Closure` to the change's main doc (`plan.md` or `design.md`) with: completion date, commit range, verification evidence, known non-blocking follow-ups, and links to the promoted `docs/design/<topic>.md`.
+   - Append a concise `## Delivery & Closure` section to the change's main doc (`plan.md` or `design.md`) keeping **only durable information**: completion date, links to the promoted `docs/design/<topic>.md` (and any ADR), key settled decisions or deviations from spec, and known non-blocking follow-ups.
+   - **Do NOT record volatile metadata** such as commit hashes/ranges, branch names, or transient test/case counts and scores (git history owns commits, and point-in-time counts go stale immediately).
    - Move `docs/changes/<slug>/` to `docs/changes/archive/<slug>/`.
    - Move any fully superseded standalone docs to `docs/archive/`.
    - Update `docs/changes/README.md` and `docs/README.md`.

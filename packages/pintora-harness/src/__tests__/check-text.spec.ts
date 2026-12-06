@@ -28,7 +28,7 @@ describe('runHarnessCheckText (Tier 1 inner loop)', () => {
     })
 
     expect(result.status).toBe('ok')
-    expect(result.totalCases).toBe(15)
+    expect(result.totalCases).toBe(18)
     expect(result.failedCases).toBe(0)
     expect(result.findings).toEqual([])
   })

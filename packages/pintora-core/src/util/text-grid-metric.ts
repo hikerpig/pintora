@@ -82,3 +82,98 @@ export function stringCellWidth(text: string): number {
   }
   return total
 }
+
+type WrapToken = { kind: 'ascii' | 'space' | 'cluster'; text: string; width: number }
+
+function tokenizeForWrap(line: string): WrapToken[] {
+  const tokens: WrapToken[] = []
+  const clusters = splitGraphemes(line)
+  let i = 0
+  while (i < clusters.length) {
+    const c = clusters[i]
+    if (/^\s+$/.test(c)) {
+      let s = c
+      i++
+      while (i < clusters.length && /^\s+$/.test(clusters[i])) {
+        s += clusters[i]
+        i++
+      }
+      tokens.push({ kind: 'space', text: s, width: stringCellWidth(s) })
+    } else if (/^[\x21-\x7e]+$/.test(c)) {
+      let word = c
+      i++
+      while (i < clusters.length && /^[\x21-\x7e]+$/.test(clusters[i])) {
+        word += clusters[i]
+        i++
+      }
+      tokens.push({ kind: 'ascii', text: word, width: word.length })
+    } else {
+      tokens.push({ kind: 'cluster', text: c, width: graphemeCellWidth(c) })
+      i++
+    }
+  }
+  return tokens
+}
+
+/**
+ * Soft-wrap text to at most `maxCols` display cells per line.
+ * Preserves explicit line breaks, breaks at whitespace and CJK/non-ASCII grapheme boundaries,
+ * and keeps contiguous ASCII tokens atomic (never splits identifiers mid-word).
+ */
+export function wrapTextByCellWidth(text: string, maxCols: number): string[] {
+  if (!text) return ['']
+  const rawLines = text.split(/\r?\n/)
+  if (maxCols <= 0) return rawLines
+
+  const result: string[] = []
+  for (const rawLine of rawLines) {
+    if (stringCellWidth(rawLine) <= maxCols) {
+      result.push(rawLine)
+      continue
+    }
+
+    const tokens = tokenizeForWrap(rawLine)
+    let current = ''
+    let currentW = 0
+    let pendingSpace = ''
+    let pendingSpaceW = 0
+
+    const flush = () => {
+      result.push(current)
+      current = ''
+      currentW = 0
+      pendingSpace = ''
+      pendingSpaceW = 0
+    }
+
+    for (const tok of tokens) {
+      if (tok.kind === 'space') {
+        if (currentW > 0) {
+          pendingSpace += tok.text
+          pendingSpaceW += tok.width
+        }
+        continue
+      }
+
+      if (currentW === 0) {
+        current = tok.text
+        currentW = tok.width
+      } else if (currentW + pendingSpaceW + tok.width <= maxCols) {
+        current += pendingSpace + tok.text
+        currentW += pendingSpaceW + tok.width
+        pendingSpace = ''
+        pendingSpaceW = 0
+      } else {
+        flush()
+        current = tok.text
+        currentW = tok.width
+      }
+    }
+
+    if (currentW > 0 || result.length === 0) {
+      result.push(current)
+    }
+  }
+
+  return result
+}

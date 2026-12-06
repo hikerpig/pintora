@@ -46,4 +46,23 @@ digraph G {
     expect(asc).toContain('Check')
     expect(asc).not.toMatch(/[┌┐└┘╭╮╰╯─│╌┆▶▷]/)
   })
+
+  it('renders bold node and edge styles using heavy strokes in unicode and = in ascii', () => {
+    const code = `
+dotDiagram
+digraph G {
+  a [label="Core", style="bold"]
+  b [label="Leaf"]
+  a -> b [style="bold"]
+}
+`
+    const uni = renderToText(code, { charset: 'unicode' })
+    expect(uni).toContain('┏')
+    expect(uni).toContain('━')
+    expect(uni).toContain('┃')
+
+    const asc = renderToText(code, { charset: 'ascii' })
+    expect(asc).toContain('+======+')
+    expect(asc).not.toMatch(/[┏┓┗┛━┃┌┐└┘─│]/)
+  })
 })

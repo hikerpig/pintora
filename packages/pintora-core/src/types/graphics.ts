@@ -4,9 +4,14 @@ export type Mark = Group | Rect | Circle | Ellipse | Text | Line | PolyLine | Po
 
 export type TextCharset = 'unicode' | 'ascii'
 
+export type TextSemanticRole = 'border' | 'divider' | 'edge' | 'marker' | 'title' | 'label' | 'muted' | 'accent'
+
+export type TextColorMode = 'none' | 'ansi16' | 'ansi256' | 'truecolor'
+
 export interface TextRendererConfig {
   charset: TextCharset
   maxWidth?: number
+  colorMode?: TextColorMode
 }
 
 export type TextDiagramPoint = {
@@ -16,7 +21,7 @@ export type TextDiagramPoint = {
 
 export type TextDiagramLayer = 'bg' | 'edge' | 'node' | 'overlay'
 
-export type TextDiagramStroke = 'solid' | 'dashed'
+export type TextDiagramStroke = 'solid' | 'dashed' | 'heavy' | 'double'
 
 export type TextBoxCornerStyle = 'sharp' | 'round' | 'sloped'
 
@@ -46,6 +51,7 @@ export type TextDiagramBoxOp = {
   opaque?: boolean
   dividers?: number[]
   layer?: TextDiagramLayer
+  role?: TextSemanticRole
 }
 
 export type TextDiagramTextOp = {
@@ -55,6 +61,7 @@ export type TextDiagramTextOp = {
   text: string
   align?: 'left' | 'center' | 'right'
   layer?: TextDiagramLayer
+  role?: TextSemanticRole
 }
 
 export type TextDiagramLineOp = {
@@ -65,6 +72,8 @@ export type TextDiagramLineOp = {
   startMarker?: TextEndpointMarker
   endMarker?: TextEndpointMarker
   layer?: TextDiagramLayer
+  role?: TextSemanticRole
+  junctionGroup?: string
 }
 
 export type TextDiagramFillOp = {
@@ -75,6 +84,7 @@ export type TextDiagramFillOp = {
   height: number
   char: string
   layer?: TextDiagramLayer
+  role?: TextSemanticRole
 }
 
 export type TextDiagramOp = TextDiagramBoxOp | TextDiagramTextOp | TextDiagramLineOp | TextDiagramFillOp

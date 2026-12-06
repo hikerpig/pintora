@@ -476,4 +476,57 @@ describe('runHarnessInspectAscii', () => {
       ]),
     )
   })
+
+  it('detects plan-unintended-collinear-merge and plan-excessive-empty-slice', () => {
+    const collinearPlan = {
+      width: 12,
+      height: 3,
+      ops: [
+        {
+          type: 'line' as const,
+          from: { x: 1, y: 1 },
+          to: { x: 8, y: 1 },
+          layer: 'edge' as const,
+          junctionGroup: 'e1',
+        },
+        {
+          type: 'line' as const,
+          from: { x: 4, y: 1 },
+          to: { x: 10, y: 1 },
+          layer: 'edge' as const,
+          junctionGroup: 'e2',
+        },
+      ],
+    }
+    const collinearFindings = inspectPlanInvariants(renderTextDiagramPlan(collinearPlan), collinearPlan, 'unicode')
+    expect(collinearFindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'plan-unintended-collinear-merge',
+          severity: 'error',
+          ownerHint: 'graph-scene/routing',
+        }),
+      ]),
+    )
+
+    const slicePlan = {
+      width: 24,
+      height: 3,
+      ops: [
+        { type: 'box' as const, x: 0, y: 0, width: 5, height: 3, opaque: true },
+        { type: 'box' as const, x: 18, y: 0, width: 5, height: 3, opaque: true },
+        { type: 'line' as const, from: { x: 5, y: 1 }, to: { x: 17, y: 1 }, layer: 'edge' as const },
+      ],
+    }
+    const sliceFindings = inspectPlanInvariants(renderTextDiagramPlan(slicePlan), slicePlan, 'unicode')
+    expect(sliceFindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'plan-excessive-empty-slice',
+          severity: 'warning',
+          ownerHint: 'graph-scene/compact',
+        }),
+      ]),
+    )
+  })
 })

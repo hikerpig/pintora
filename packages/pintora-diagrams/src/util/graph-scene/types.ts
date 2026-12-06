@@ -1,4 +1,4 @@
-import type { TextEndpointMarker } from '@pintora/core'
+import type { TextDiagramStroke, TextEndpointMarker } from '@pintora/core'
 import type { LayoutGraph } from '../graph'
 
 export type CompartmentCell = {
@@ -19,7 +19,7 @@ export type GraphSceneBoxNode = {
   id: string
   parentId?: string
   lines: string[]
-  stroke?: 'solid' | 'dashed'
+  stroke?: TextDiagramStroke
   cornerStyle?: 'sharp' | 'round' | 'sloped'
   borderless?: boolean
   minWidth?: number
@@ -39,7 +39,7 @@ export type GraphSceneGroupNode = {
   parentId?: string
   label: string
   sublabel?: string
-  stroke?: 'solid' | 'dashed'
+  stroke?: TextDiagramStroke
 }
 
 export type GraphSceneNode = GraphSceneBoxNode | GraphSceneCompartmentsNode | GraphSceneGroupNode
@@ -55,13 +55,14 @@ export type GraphSceneEdge = {
   id: string
   from: string
   to: string
-  stroke: 'solid' | 'dashed' | 'invis'
+  stroke: TextDiagramStroke | 'invis'
   startMarker?: TextEndpointMarker
   endMarker?: TextEndpointMarker
   label?: string
   startLabel?: string
   endLabel?: string
   splitWithDummy?: boolean
+  bundleGroup?: string
 }
 
 export type GraphScene = {

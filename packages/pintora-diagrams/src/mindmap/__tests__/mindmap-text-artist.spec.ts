@@ -26,11 +26,15 @@ mindmap
     expect(uni).toContain('Left')
     expect(uni).toContain('▶')
     expect(uni).toContain('◀')
+    // Depth-0 root box uses double stroke
+    expect(uni).toContain('╔')
+    expect(uni).toContain('═')
 
     const asc = renderToText(code, { charset: 'ascii' })
     expect(asc).toContain('Root')
+    expect(asc).toContain('+======+')
     expect(asc).toContain('>')
     expect(asc).toContain('<')
-    expect(asc).not.toMatch(/[┌┐└┘─│▶◀]/)
+    expect(asc).not.toMatch(/[┌┐└┘╔╗╚╝─═│║▶◀]/)
   })
 })

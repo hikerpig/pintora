@@ -369,4 +369,141 @@ describe('TextGraphBackend (GraphScene pipeline)', () => {
     const compactPlan = compileGraphSceneToTextPlan(scene, { maxWidth: 50 })
     expect(compactPlan.width).toBeLessThanOrEqual(basePlan.width)
   })
+
+  it('separates interleaved crossing Z-bend routes onto distinct parallel tracks with zero collinear overlap', () => {
+    const scene: GraphScene = {
+      direction: 'TB',
+      nodes: [
+        { kind: 'box', id: 'A', lines: ['Alpha'] },
+        { kind: 'box', id: 'B', lines: ['Beta'] },
+        { kind: 'box', id: 'C', lines: ['Gamma'] },
+        { kind: 'box', id: 'D', lines: ['Delta'] },
+      ],
+      notes: [],
+      edges: [
+        { id: 'e1', from: 'A', to: 'C', stroke: 'solid', endMarker: 'arrow' },
+        { id: 'e2', from: 'B', to: 'D', stroke: 'solid', endMarker: 'arrow' },
+        { id: 'e3', from: 'A', to: 'D', stroke: 'solid', endMarker: 'arrow' },
+        { id: 'e4', from: 'B', to: 'C', stroke: 'solid', endMarker: 'arrow' },
+      ],
+    }
+
+    const plan = compileGraphSceneToTextPlan(scene)
+    const edgeLines = plan.ops.filter(
+      (op): op is Extract<(typeof plan.ops)[number], { type: 'line' }> =>
+        op.type === 'line' && op.layer === 'edge' && Boolean(op.junctionGroup),
+    )
+
+    // Verify no two horizontal segments from different junctionGroups overlap on the same y
+    const horiz = edgeLines.filter(l => l.from.y === l.to.y && l.from.x !== l.to.x)
+    for (let i = 0; i < horiz.length; i++) {
+      for (let j = i + 1; j < horiz.length; j++) {
+        if (horiz[i].junctionGroup === horiz[j].junctionGroup) continue
+        if (horiz[i].from.y !== horiz[j].from.y) continue
+        const minA = Math.min(horiz[i].from.x, horiz[i].to.x)
+        const maxA = Math.max(horiz[i].from.x, horiz[i].to.x)
+        const minB = Math.min(horiz[j].from.x, horiz[j].to.x)
+        const maxB = Math.max(horiz[j].from.x, horiz[j].to.x)
+        expect(Math.max(minA, minB) <= Math.min(maxA, maxB)).toBe(false)
+      }
+    }
+  })
+
+  it('coalesces shared-target bundleGroup endpoints onto a single port slot', () => {
+    const scene: GraphScene = {
+      direction: 'TB',
+      nodes: [
+        { kind: 'box', id: 'Sub1', lines: ['Sub1'] },
+        { kind: 'box', id: 'Sub2', lines: ['Sub2'] },
+        { kind: 'box', id: 'Super', lines: ['Super'] },
+      ],
+      notes: [],
+      edges: [
+        { id: 'e1', from: 'Sub1', to: 'Super', stroke: 'solid', endMarker: 'triangle', bundleGroup: 'isa:Super' },
+        { id: 'e2', from: 'Sub2', to: 'Super', stroke: 'solid', endMarker: 'triangle', bundleGroup: 'isa:Super' },
+      ],
+    }
+
+    const measured = measureGraphScene(scene)
+    const solved = solveEnvelopeDagre(measured, { ranksep: 3, nodesep: 4, edgesep: 2, noteGap: 2 })
+    const unpacked = unpackEnvelopes(solved)
+    const routed = routeSceneEdges(unpacked)
+    const end1 = routed.routedEdges[0].route[routed.routedEdges[0].route.length - 1]
+    const end2 = routed.routedEdges[1].route[routed.routedEdges[1].route.length - 1]
+    expect(end1).toEqual(end2)
+  })
+
+  it('compacts empty horizontal columns in LR graphs while preserving 2-cell horizontal ER markers', () => {
+    const scene: GraphScene = {
+      direction: 'LR',
+      nodes: [
+        { kind: 'box', id: 'A', lines: ['User'] },
+        { kind: 'box', id: 'B', lines: ['Order'] },
+      ],
+      notes: [],
+      edges: [
+        {
+          id: 'e1',
+          from: 'A',
+          to: 'B',
+          stroke: 'solid',
+          startMarker: 'er-zero-one',
+          endMarker: 'er-zero-many',
+        },
+      ],
+    }
+
+    const plan = compileGraphSceneToTextPlan(scene)
+    const text = renderTextDiagramPlan(plan)
+    expect(text).toContain('User')
+    expect(text).toContain('Order')
+    expect(text).toContain('○')
+    expect(text).toContain('╟')
+    // No excessive runs of horizontal pass-through dashes
+    expect(text).not.toMatch(/─{8,}/)
+  })
+
+  it('re-encloses parent group bounds around internal multi-rank obstacle detours', () => {
+    const scene: GraphScene = {
+      direction: 'TB',
+      nodes: [
+        { kind: 'group', id: 'G', label: 'Cluster', stroke: 'dashed' },
+        { kind: 'box', id: 'A', parentId: 'G', lines: ['A'] },
+        { kind: 'box', id: 'B', parentId: 'G', lines: ['B'] },
+        { kind: 'box', id: 'C', parentId: 'G', lines: ['C'] },
+      ],
+      notes: [],
+      edges: [
+        { id: 'e1', from: 'A', to: 'B', stroke: 'solid', endMarker: 'arrow' },
+        { id: 'e2', from: 'B', to: 'C', stroke: 'solid', endMarker: 'arrow' },
+        { id: 'e3', from: 'A', to: 'C', stroke: 'solid', endMarker: 'arrow' },
+      ],
+    }
+
+    const measured = measureGraphScene(scene)
+    const solved = solveEnvelopeDagre(measured, { ranksep: 3, nodesep: 4, edgesep: 2, noteGap: 2 })
+    const unpacked = unpackEnvelopes(solved)
+    const routed = routeSceneEdges(unpacked)
+    const gBox = unpacked.nodeBoxes.get('G')!
+    const skipEdge = routed.routedEdges.find(re => re.measuredEdge.edge.id === 'e3')!
+    for (const pt of skipEdge.route) {
+      expect(pt.x).toBeGreaterThan(gBox.left)
+      expect(pt.x).toBeLessThan(gBox.right)
+      expect(pt.y).toBeGreaterThan(gBox.top)
+      expect(pt.y).toBeLessThan(gBox.bottom)
+    }
+  })
+
+  it('soft-wraps multi-word box text during maxWidth compact retry', () => {
+    const scene: GraphScene = {
+      direction: 'TB',
+      nodes: [{ kind: 'box', id: 'A', lines: ['Very long descriptive service box label for wrapping test'] }],
+      notes: [],
+      edges: [],
+    }
+    const base = compileGraphSceneToTextPlan(scene)
+    const wrapped = compileGraphSceneToTextPlan(scene, { maxWidth: 36 })
+    expect(wrapped.width).toBeLessThan(base.width)
+    expect(wrapped.height).toBeGreaterThan(base.height)
+  })
 })

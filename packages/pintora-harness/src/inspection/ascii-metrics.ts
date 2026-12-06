@@ -57,6 +57,28 @@ const GLYPH_DIRECTIONS = new Map<string, LineDirection[]>([
   ['├', ['up', 'right', 'down']],
   ['┤', ['up', 'left', 'down']],
   ['┼', ['up', 'right', 'down', 'left']],
+  ['━', ['left', 'right']],
+  ['┃', ['up', 'down']],
+  ['┏', ['right', 'down']],
+  ['┓', ['left', 'down']],
+  ['┗', ['right', 'up']],
+  ['┛', ['left', 'up']],
+  ['┳', ['left', 'right', 'down']],
+  ['┻', ['left', 'right', 'up']],
+  ['┣', ['up', 'right', 'down']],
+  ['┫', ['up', 'left', 'down']],
+  ['╋', ['up', 'right', 'down', 'left']],
+  ['═', ['left', 'right']],
+  ['║', ['up', 'down']],
+  ['╔', ['right', 'down']],
+  ['╗', ['left', 'down']],
+  ['╚', ['right', 'up']],
+  ['╝', ['left', 'up']],
+  ['╦', ['left', 'right', 'down']],
+  ['╩', ['left', 'right', 'up']],
+  ['╠', ['up', 'right', 'down']],
+  ['╣', ['up', 'left', 'down']],
+  ['╬', ['up', 'right', 'down', 'left']],
 ])
 
 export function resolvePlanOpLayer(op: TextDiagramOp): TextDiagramLayer {
@@ -340,33 +362,65 @@ function isValidBoxCornerGlyph(
       return (
         glyph === (cornerStyle === 'round' ? '╭' : '┌') ||
         glyph === '┌' ||
+        glyph === '┏' ||
+        glyph === '╔' ||
         glyph === '┬' ||
+        glyph === '┳' ||
+        glyph === '╦' ||
         glyph === '├' ||
-        glyph === '┼'
+        glyph === '┣' ||
+        glyph === '╠' ||
+        glyph === '┼' ||
+        glyph === '╋' ||
+        glyph === '╬'
       )
     case 'tr':
       return (
         glyph === (cornerStyle === 'round' ? '╮' : '┐') ||
         glyph === '┐' ||
+        glyph === '┓' ||
+        glyph === '╗' ||
         glyph === '┬' ||
+        glyph === '┳' ||
+        glyph === '╦' ||
         glyph === '┤' ||
-        glyph === '┼'
+        glyph === '┫' ||
+        glyph === '╣' ||
+        glyph === '┼' ||
+        glyph === '╋' ||
+        glyph === '╬'
       )
     case 'bl':
       return (
         glyph === (cornerStyle === 'round' ? '╰' : '└') ||
         glyph === '└' ||
+        glyph === '┗' ||
+        glyph === '╚' ||
         glyph === '┴' ||
+        glyph === '┻' ||
+        glyph === '╩' ||
         glyph === '├' ||
-        glyph === '┼'
+        glyph === '┣' ||
+        glyph === '╠' ||
+        glyph === '┼' ||
+        glyph === '╋' ||
+        glyph === '╬'
       )
     case 'br':
       return (
         glyph === (cornerStyle === 'round' ? '╯' : '┘') ||
         glyph === '┘' ||
+        glyph === '┛' ||
+        glyph === '╝' ||
         glyph === '┴' ||
+        glyph === '┻' ||
+        glyph === '╩' ||
         glyph === '┤' ||
-        glyph === '┼'
+        glyph === '┫' ||
+        glyph === '╣' ||
+        glyph === '┼' ||
+        glyph === '╋' ||
+        glyph === '╬'
       )
   }
 }
@@ -477,10 +531,10 @@ export function buildAsciiMetrics(
 
   lines.forEach(line => {
     for (const ch of splitGraphemes(line)) {
-      if (ch === '┌') boxCornerCounts.topLeft += 1
-      else if (ch === '┐') boxCornerCounts.topRight += 1
-      else if (ch === '└') boxCornerCounts.bottomLeft += 1
-      else if (ch === '┘') boxCornerCounts.bottomRight += 1
+      if (ch === '┌' || ch === '┏' || ch === '╔') boxCornerCounts.topLeft += 1
+      else if (ch === '┐' || ch === '┓' || ch === '╗') boxCornerCounts.topRight += 1
+      else if (ch === '└' || ch === '┗' || ch === '╚') boxCornerCounts.bottomLeft += 1
+      else if (ch === '┘' || ch === '┛' || ch === '╝') boxCornerCounts.bottomRight += 1
     }
   })
 

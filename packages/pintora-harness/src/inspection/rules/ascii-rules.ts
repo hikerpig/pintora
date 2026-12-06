@@ -1,4 +1,5 @@
-import type { TextCharset, TextDiagramBoxOp, TextDiagramPlan, TextEndpointMarker } from '@pintora/core'
+import type { CardinalDir, TextCharset, TextDiagramBoxOp, TextDiagramLineOp, TextDiagramPlan } from '@pintora/core'
+import { loadCoreRuntime } from '../../util/workspace-runtime'
 import {
   type AsciiMetricSnapshot,
   isCellOccludedByHigherBox,
@@ -8,39 +9,8 @@ import {
 import { buildDisplayGrid, extractDisplayCrop, getDisplayGlyph } from '../display-grid'
 import { HarnessFinding } from '../findings'
 
-type CardinalDir = 'R' | 'L' | 'D' | 'U'
-
-const NON_ASCII_DIAGRAM_GLYPH_RE = /[┌┐└┘╭╮╰╯├┤┬┴┼─│═║┃╌┆▶◀▼▲▷◁▽△◆◇○╟╢╤╧█▓▒✕●◉]/
-
-const UNICODE_ENDPOINT_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Record<CardinalDir, string>> = {
-  arrow: { R: '▶', L: '◀', D: '▼', U: '▲' },
-  'open-arrow': { R: '▷', L: '◁', D: '▽', U: '△' },
-  triangle: { R: '▷', L: '◁', D: '▽', U: '△' },
-  diamond: { R: '◆', L: '◆', D: '◆', U: '◆' },
-  'open-diamond': { R: '◇', L: '◇', D: '◇', U: '◇' },
-  cross: { R: '✕', L: '✕', D: '✕', U: '✕' },
-  circle: { R: '○', L: '○', D: '○', U: '○' },
-  'er-one': { R: '║', L: '║', D: '═', U: '═' },
-  'er-one-many': { R: '╟', L: '╢', D: '╤', U: '╧' },
-  'er-many': { R: '╟', L: '╢', D: '╤', U: '╧' },
-  'er-zero-one': { R: '│', L: '│', D: '─', U: '─' },
-  'er-zero-many': { R: '╟', L: '╢', D: '╤', U: '╧' },
-}
-
-const ASCII_ENDPOINT_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Record<CardinalDir, string>> = {
-  arrow: { R: '>', L: '<', D: 'v', U: '^' },
-  'open-arrow': { R: ')', L: '(', D: 'V', U: '^' },
-  triangle: { R: '>', L: '<', D: 'v', U: '^' },
-  diamond: { R: '*', L: '*', D: '*', U: '*' },
-  'open-diamond': { R: 'o', L: 'o', D: 'o', U: 'o' },
-  cross: { R: 'x', L: 'x', D: 'x', U: 'x' },
-  circle: { R: 'o', L: 'o', D: 'o', U: 'o' },
-  'er-one': { R: '|', L: '|', D: '=', U: '=' },
-  'er-one-many': { R: '<', L: '>', D: '^', U: 'v' },
-  'er-many': { R: '<', L: '>', D: '^', U: 'v' },
-  'er-zero-one': { R: '|', L: '|', D: '-', U: '-' },
-  'er-zero-many': { R: '<', L: '>', D: '^', U: 'v' },
-}
+const NON_ASCII_DIAGRAM_GLYPH_RE = /[┌┐└┘╭╮╰╯├┤┬┴┼─│═║┏┓┗┛┣┫┳┻╋━┃╔╗╚╝╠╣╦╩╬╌┆▶◀▼▲▷◁▽△◆◇○╟╢╤╧█▓▒✕●◉]/
+const HORIZONTAL_PASSTHROUGH_RE = /^[─╌━═\-.= ]$/
 
 function dirFromUnit(dx: number, dy: number): CardinalDir {
   if (dx > 0) return 'R'
@@ -205,7 +175,7 @@ export function inspectPlanInvariants(
   }
 
   // 3. plan-marker-clobbered: line endpoint marker glyph does not match expected glyph (when not occluded)
-  const markerTable = charset === 'ascii' ? ASCII_ENDPOINT_MARKERS : UNICODE_ENDPOINT_MARKERS
+  const { resolveTextMarkerSpec } = loadCoreRuntime()
   for (let i = 0; i < sortedOps.length; i++) {
     const { op } = sortedOps[i]
     if (op.type !== 'line') continue
@@ -216,24 +186,44 @@ export function inspectPlanInvariants(
 
     const ux = isHoriz ? (op.to.x >= op.from.x ? 1 : -1) : 0
     const uy = isVert ? (op.to.y >= op.from.y ? 1 : -1) : 0
+    const segLength = isHoriz ? Math.abs(op.to.x - op.from.x) + 1 : Math.abs(op.to.y - op.from.y) + 1
 
     if (op.startMarker && op.startMarker !== 'none') {
       const ex = op.from.x
       const ey = op.from.y
+      const spec = resolveTextMarkerSpec(op.startMarker, dirFromUnit(-ux, -uy), charset)
       if (!isCellOccludedByHigherBox(ex, ey, sortedOps, i)) {
-        const expected = markerTable[op.startMarker][dirFromUnit(-ux, -uy)]
         const actual = getDisplayGlyph(grid, ex, ey)
-        if (actual !== expected) {
+        if (actual !== spec.inner) {
           findings.push({
             id: 'plan-marker-clobbered',
             severity: 'error',
-            message: `expected startMarker '${op.startMarker}' glyph '${expected}' at (${ex}, ${ey}), got '${
+            message: `expected startMarker '${op.startMarker}' glyph '${spec.inner}' at (${ex}, ${ey}), got '${
               actual || ' '
             }'`,
             cell: { x: ex, y: ey },
             crop: extractDisplayCrop(grid, ex, ey),
             ownerHint: 'graph-scene/routing',
           })
+        }
+      }
+      if (spec.outer && segLength >= 2) {
+        const ox = ex + ux
+        const oy = ey + uy
+        if (!isCellOccludedByHigherBox(ox, oy, sortedOps, i)) {
+          const actualOuter = getDisplayGlyph(grid, ox, oy)
+          if (actualOuter !== spec.outer) {
+            findings.push({
+              id: 'plan-marker-clobbered',
+              severity: 'error',
+              message: `expected startMarker '${op.startMarker}' outer glyph '${spec.outer}' at (${ox}, ${oy}), got '${
+                actualOuter || ' '
+              }'`,
+              cell: { x: ox, y: oy },
+              crop: extractDisplayCrop(grid, ox, oy),
+              ownerHint: 'graph-scene/routing',
+            })
+          }
         }
       }
     }
@@ -241,14 +231,14 @@ export function inspectPlanInvariants(
     if (op.endMarker && op.endMarker !== 'none') {
       const ex = op.to.x
       const ey = op.to.y
+      const spec = resolveTextMarkerSpec(op.endMarker, dirFromUnit(ux, uy), charset)
       if (!isCellOccludedByHigherBox(ex, ey, sortedOps, i)) {
-        const expected = markerTable[op.endMarker][dirFromUnit(ux, uy)]
         const actual = getDisplayGlyph(grid, ex, ey)
-        if (actual !== expected) {
+        if (actual !== spec.inner) {
           findings.push({
             id: 'plan-marker-clobbered',
             severity: 'error',
-            message: `expected endMarker '${op.endMarker}' glyph '${expected}' at (${ex}, ${ey}), got '${
+            message: `expected endMarker '${op.endMarker}' glyph '${spec.inner}' at (${ex}, ${ey}), got '${
               actual || ' '
             }'`,
             cell: { x: ex, y: ey },
@@ -257,10 +247,133 @@ export function inspectPlanInvariants(
           })
         }
       }
+      if (spec.outer && segLength >= 2) {
+        const ox = ex - ux
+        const oy = ey - uy
+        if (!isCellOccludedByHigherBox(ox, oy, sortedOps, i)) {
+          const actualOuter = getDisplayGlyph(grid, ox, oy)
+          if (actualOuter !== spec.outer) {
+            findings.push({
+              id: 'plan-marker-clobbered',
+              severity: 'error',
+              message: `expected endMarker '${op.endMarker}' outer glyph '${spec.outer}' at (${ox}, ${oy}), got '${
+                actualOuter || ' '
+              }'`,
+              cell: { x: ox, y: oy },
+              crop: extractDisplayCrop(grid, ox, oy),
+              ownerHint: 'graph-scene/routing',
+            })
+          }
+        }
+      }
     }
   }
 
-  // 4. ascii-charset-leak: in ascii mode, no Unicode box/marker glyphs may leak into output
+  // 4. plan-unintended-collinear-merge: two edge lines with different junctionGroups overlap collinearly
+  const groupedEdgeLines = plan.ops.filter(
+    (op): op is TextDiagramLineOp =>
+      op.type === 'line' && resolvePlanOpLayer(op) === 'edge' && Boolean(op.junctionGroup),
+  )
+  const reportedPairs = new Set<string>()
+  for (let i = 0; i < groupedEdgeLines.length; i++) {
+    const a = groupedEdgeLines[i]
+    for (let j = i + 1; j < groupedEdgeLines.length; j++) {
+      const b = groupedEdgeLines[j]
+      if (a.junctionGroup === b.junctionGroup) continue
+      const pairKey = [a.junctionGroup!, b.junctionGroup!].sort().join('::')
+      if (reportedPairs.has(pairKey)) continue
+
+      if (
+        a.from.y === a.to.y &&
+        b.from.y === b.to.y &&
+        a.from.y === b.from.y &&
+        a.from.x !== a.to.x &&
+        b.from.x !== b.to.x
+      ) {
+        const minA = Math.min(a.from.x, a.to.x)
+        const maxA = Math.max(a.from.x, a.to.x)
+        const minB = Math.min(b.from.x, b.to.x)
+        const maxB = Math.max(b.from.x, b.to.x)
+        if (Math.max(minA, minB) <= Math.min(maxA, maxB)) {
+          const cx = Math.max(minA, minB)
+          reportedPairs.add(pairKey)
+          findings.push({
+            id: 'plan-unintended-collinear-merge',
+            severity: 'error',
+            message: `unrelated edges '${a.junctionGroup}' and '${b.junctionGroup}' overlap horizontally on y=${a.from.y}`,
+            cell: { x: cx, y: a.from.y },
+            crop: extractDisplayCrop(grid, cx, a.from.y),
+            ownerHint: 'graph-scene/routing',
+          })
+        }
+      } else if (
+        a.from.x === a.to.x &&
+        b.from.x === b.to.x &&
+        a.from.x === b.from.x &&
+        a.from.y !== a.to.y &&
+        b.from.y !== b.to.y
+      ) {
+        const minA = Math.min(a.from.y, a.to.y)
+        const maxA = Math.max(a.from.y, a.to.y)
+        const minB = Math.min(b.from.y, b.to.y)
+        const maxB = Math.max(b.from.y, b.to.y)
+        if (Math.max(minA, minB) <= Math.min(maxA, maxB)) {
+          const cy = Math.max(minA, minB)
+          reportedPairs.add(pairKey)
+          findings.push({
+            id: 'plan-unintended-collinear-merge',
+            severity: 'error',
+            message: `unrelated edges '${a.junctionGroup}' and '${b.junctionGroup}' overlap vertically on x=${a.from.x}`,
+            cell: { x: a.from.x, y: cy },
+            crop: extractDisplayCrop(grid, a.from.x, cy),
+            ownerHint: 'graph-scene/routing',
+          })
+        }
+      }
+    }
+  }
+
+  // 5. plan-excessive-empty-slice: > 4 consecutive non-box interior columns containing only horizontal pass-through glyphs/spaces
+  if (plan.width >= 20) {
+    const boxCols = new Set<number>()
+    for (const box of opaqueBoxes) {
+      for (let bx = box.x; bx < box.x + box.width; bx++) boxCols.add(bx)
+    }
+    let run = 0
+    for (let x = 1; x < grid.width - 1; x++) {
+      if (boxCols.has(x)) {
+        run = 0
+        continue
+      }
+      let hasHorizontal = false
+      let onlyPassThrough = true
+      for (let y = 0; y < grid.height; y++) {
+        const glyph = getDisplayGlyph(grid, x, y) || ' '
+        if (!HORIZONTAL_PASSTHROUGH_RE.test(glyph)) {
+          onlyPassThrough = false
+          break
+        }
+        if (glyph !== ' ') hasHorizontal = true
+      }
+      if (onlyPassThrough && hasHorizontal) {
+        run += 1
+        if (run > 4) {
+          findings.push({
+            id: 'plan-excessive-empty-slice',
+            severity: 'warning',
+            message: `more than 4 consecutive horizontal pass-through columns ending at x=${x}`,
+            cell: { x, y: 0 },
+            ownerHint: 'graph-scene/compact',
+          })
+          break
+        }
+      } else {
+        run = 0
+      }
+    }
+  }
+
+  // 6. ascii-charset-leak: in ascii mode, no Unicode box/marker glyphs may leak into output
   if (charset === 'ascii') {
     outer: for (let y = 0; y < grid.height; y++) {
       const row = grid.rows[y]

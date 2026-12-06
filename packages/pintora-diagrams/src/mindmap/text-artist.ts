@@ -22,7 +22,7 @@ type ForestBlock = TextBlock & {
 
 const NODE_PAD_X = 2
 const NODE_PAD_Y = 1
-const LEVEL_GAP = 6
+const LEVEL_GAP = 5
 const SIBLING_GAP = 2
 const TREE_GAP = 2
 const TITLE_GAP = 2
@@ -46,9 +46,20 @@ function nodeSize(node: MMItem) {
   }
 }
 
-function nodeOps(node: MMItem, x: number, y: number) {
+function nodeOps(node: MMItem, x: number, y: number, opts?: { isRoot?: boolean }) {
   const { lines, width, height } = nodeSize(node)
-  const ops: TextDiagramOp[] = [{ type: 'box', x, y, width, height, opaque: true, layer: 'node' }]
+  const ops: TextDiagramOp[] = [
+    {
+      type: 'box',
+      x,
+      y,
+      width,
+      height,
+      ...(opts?.isRoot ? { stroke: 'double' as const, role: 'title' as const } : {}),
+      opaque: true,
+      layer: 'node',
+    },
+  ]
   lines.forEach((line, index) => {
     ops.push({
       type: 'text',
@@ -57,6 +68,7 @@ function nodeOps(node: MMItem, x: number, y: number) {
       text: line,
       align: 'center',
       layer: 'node',
+      ...(opts?.isRoot ? { role: 'title' as const } : {}),
     })
   })
   return ops
@@ -177,7 +189,7 @@ function layoutTree(tree: IMMDataTree): TextBlock {
   const rootX = (left?.width || 0) + leftGap
   const rootY = Math.floor((height - rootHeight) / 2)
   const rootCenterY = rootY + Math.floor(rootHeight / 2)
-  const ops = nodeOps(root, rootX, rootY)
+  const ops = nodeOps(root, rootX, rootY, { isRoot: true })
   let minY = Math.min(0, rootY)
   let maxY = Math.max(height - 1, rootY + rootHeight - 1)
 

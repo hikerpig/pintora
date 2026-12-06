@@ -102,6 +102,7 @@ Zero-DOM entry point that renders Pintora DSL directly to a plain-text (Unicode 
 type DrawTextOptions = {
   charset?: 'unicode' | 'ascii' // default: 'unicode'
   maxWidth?: number
+  colorMode?: 'none' | 'ansi16' | 'ansi256' | 'truecolor' // default: 'none'
   config?: DeepPartial<PintoraConfig>
   onError?(error: Error): void
 }
@@ -179,6 +180,10 @@ export type CLIRenderOptions = {
    * Optional maximum character width for plain-text output
    */
   maxWidth?: number
+  /**
+   * Optional ANSI color mode for plain-text output: 'none' (default), 'ansi16', 'ansi256', or 'truecolor'
+   */
+  colorMode?: 'none' | 'ansi16' | 'ansi256' | 'truecolor'
   /**
    * Whether we should run render in a subprocess rather in current process.
    * If you call the `render` function, by default this is true, to avoid polluting the global environment.

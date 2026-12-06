@@ -1,4 +1,4 @@
-import type { PintoraConfig, TextCharset } from '@pintora/standalone'
+import type { PintoraConfig, TextCharset, TextColorMode } from '@pintora/standalone'
 import consola from 'consola'
 import * as fs from 'node:fs'
 import * as mime from 'mime-types'
@@ -28,6 +28,7 @@ type CliRenderArgs = {
   theme?: string
   width?: number
   charset?: TextCharset
+  textColor?: TextColorMode
 }
 
 const parser = yargs
@@ -67,6 +68,10 @@ const parser = yargs
       charset: {
         choices: ['unicode', 'ascii'] as const,
         describe: 'Character set for plain-text (.txt) output',
+      },
+      'text-color': {
+        choices: ['none', 'ansi16', 'ansi256', 'truecolor'] as const,
+        describe: 'ANSI color mode for plain-text (.txt) output (honors NO_COLOR)',
       },
       // config: {
       //   alias: 'c',
@@ -121,6 +126,7 @@ async function handleRenderCommand(args: CliRenderArgs) {
   }
 
   try {
+    const colorMode: TextColorMode | undefined = process.env.NO_COLOR ? 'none' : args.textColor
     const buf = await render({
       code,
       devicePixelRatio,
@@ -129,6 +135,7 @@ async function handleRenderCommand(args: CliRenderArgs) {
       pintoraConfig,
       width: args.width,
       charset: args.charset,
+      colorMode,
       renderInSubprocess: false,
     })
     if (!buf) {

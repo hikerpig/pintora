@@ -53,7 +53,7 @@ When closing a `docs/changes/<slug>/` change:
 1. **Verify evidence**: Run `pnpm compile`, `pnpm test`, `pnpm --filter @pintora/harness test` (when applicable), and `pnpm ai:lint`, and review all snapshot diffs manually.
 2. **Promote living design**: Distill settled architecture, type contracts, invariants, config precedence, and known boundaries into `docs/design/<topic>.md` (do not copy phase logs verbatim).
 3. **Sync navigation**: Update `docs/README.md`, root `AGENTS.md`, package `AGENTS.md`, and affected skills under `.ai/skills/` as needed.
-4. **Record closure & archive**: Append `## Delivery & Closure` to the change's main document (`plan.md` or `design.md`) with completion date, commit range, verification results, known non-blocking follow-ups, and links to promoted living docs; move the folder to `docs/changes/archive/<slug>/`.
+4. **Record closure & archive**: Append a concise `## Delivery & Closure` to the change's main document (`plan.md` or `design.md`) keeping only durable information: completion date, links to promoted living docs, settled deviations (if any), and known non-blocking follow-ups. Omit volatile commit hashes/ranges, branch names, and point-in-time test/case counts or scores. Move the folder to `docs/changes/archive/<slug>/`.
 5. **Update indexes**: Update `docs/changes/README.md` and `docs/README.md`, and move any fully superseded standalone docs to `docs/archive/`.
 
 ---

@@ -1,5 +1,5 @@
 import { IDiagramEvent, IGraphicEvent, DiagramEventType, PintoraDiagramItemDatas } from './types/event'
-import { GraphicsIR, TextCharset, TextDiagramPlan } from './types/graphics'
+import { GraphicsIR, TextCharset, TextColorMode, TextDiagramPlan } from './types/graphics'
 import { TLayoutDirection } from './config-engine'
 
 export * from './types/graphics'
@@ -45,6 +45,7 @@ export type DiagramArtistOptions = {
 export type TextArtistOptions = {
   charset?: TextCharset
   maxWidth?: number
+  colorMode?: TextColorMode
 }
 
 /**

@@ -1,8 +1,10 @@
+import { stringCellWidth } from '@pintora/core'
 import type { CompactedGraphScene, GridBox, RoutedEdge, RoutedGraphScene } from './types'
 
-const MAX_EMPTY_SLICE_RUN = 1
+const MAX_EMPTY_SLICE_RUN_Y = 1
+const MAX_EMPTY_SLICE_RUN_X = 2
 
-function remapBox(box: GridBox, mapY: (y: number) => number): GridBox {
+function remapBoxY(box: GridBox, mapY: (y: number) => number): GridBox {
   const top = mapY(box.top)
   const bottom = mapY(box.bottom)
   const height = bottom - top + 1
@@ -15,12 +17,32 @@ function remapBox(box: GridBox, mapY: (y: number) => number): GridBox {
   }
 }
 
-/**
- * Stage 5: Pure Empty-Slice Strip Removal.
- * Removes globally empty vertical pass-through rows while preserving 100% of box heights,
- * group headers, horizontal route segments, terminal marker stubs, and labels.
- */
-export function compactSceneGaps(routed: RoutedGraphScene): CompactedGraphScene {
+function remapBoxX(box: GridBox, mapX: (x: number) => number): GridBox {
+  const left = mapX(box.left)
+  const right = mapX(box.right)
+  const width = right - left + 1
+  return {
+    ...box,
+    left,
+    right,
+    width,
+    centerX: left + Math.floor(width / 2),
+  }
+}
+
+function alignedHorizontalSpan(
+  x: number,
+  text: string,
+  align: 'left' | 'center' | 'right' = 'center',
+): { left: number; right: number } {
+  const w = Math.max(1, stringCellWidth(text))
+  let left = x
+  if (align === 'center') left = x - Math.floor(w / 2)
+  else if (align === 'right') left = x - w + 1
+  return { left, right: left + w - 1 }
+}
+
+function compactRows(routed: RoutedGraphScene): CompactedGraphScene {
   const { unpacked, routedEdges } = routed
   const { solved, nodeBoxes, noteBoxes } = unpacked
   const { measured } = solved
@@ -35,7 +57,6 @@ export function compactSceneGaps(routed: RoutedGraphScene): CompactedGraphScene 
     if (y > maxY) maxY = y
   }
 
-  // 1. Concrete nodes and groups
   for (const m of nodes) {
     const box = nodeBoxes.get(m.node.id)
     if (!box) continue
@@ -56,7 +77,6 @@ export function compactSceneGaps(routed: RoutedGraphScene): CompactedGraphScene 
     }
   }
 
-  // 2. Attached Notes
   for (const [, box] of noteBoxes) {
     trackY(box.top)
     trackY(box.bottom)
@@ -65,12 +85,10 @@ export function compactSceneGaps(routed: RoutedGraphScene): CompactedGraphScene 
     }
   }
 
-  // 3. Routed edges: every route vertex/corner row, horizontal segments, terminal marker stubs, and labels
   for (const re of routedEdges) {
     const { route, measuredEdge, labelPoint, startLabelPoint, endLabelPoint } = re
     for (const p of route) {
       trackY(p.y)
-      // Never fold any row containing a route endpoint or bend vertex
       occupiedRows.add(p.y)
     }
 
@@ -82,8 +100,6 @@ export function compactSceneGaps(routed: RoutedGraphScene): CompactedGraphScene 
       }
     }
 
-    // Reserve start & end terminal marker stub rows (including the bend row past the marker)
-    // so orthogonal exit/entry length >= max(1, markerSpan) is strictly invariant under compaction.
     if (route.length >= 2) {
       const startReq = Math.max(1, measuredEdge.startSpan)
       const sUy = Math.sign(route[1].y - route[0].y)
@@ -132,7 +148,6 @@ export function compactSceneGaps(routed: RoutedGraphScene): CompactedGraphScene 
     }
   }
 
-  // Strictly monotonic strip folding
   const yMapping = new Map<number, number>()
   let outY = minY
   let emptyRun = 0
@@ -143,7 +158,7 @@ export function compactSceneGaps(routed: RoutedGraphScene): CompactedGraphScene 
       outY += 1
     } else {
       emptyRun += 1
-      if (emptyRun <= MAX_EMPTY_SLICE_RUN) {
+      if (emptyRun <= MAX_EMPTY_SLICE_RUN_Y) {
         yMapping.set(y, outY)
         outY += 1
       } else {
@@ -161,12 +176,12 @@ export function compactSceneGaps(routed: RoutedGraphScene): CompactedGraphScene 
 
   const nextNodeBoxes = new Map<string, GridBox>()
   for (const [id, box] of nodeBoxes) {
-    nextNodeBoxes.set(id, remapBox(box, mapY))
+    nextNodeBoxes.set(id, remapBoxY(box, mapY))
   }
 
   const nextNoteBoxes = new Map<string, GridBox>()
   for (const [id, box] of noteBoxes) {
-    nextNoteBoxes.set(id, remapBox(box, mapY))
+    nextNoteBoxes.set(id, remapBoxY(box, mapY))
   }
 
   const nextRoutedEdges: RoutedEdge[] = routedEdges.map(re => ({
@@ -184,4 +199,172 @@ export function compactSceneGaps(routed: RoutedGraphScene): CompactedGraphScene 
     noteBoxes: nextNoteBoxes,
     routedEdges: nextRoutedEdges,
   }
+}
+
+function compactColumns(state: CompactedGraphScene): CompactedGraphScene {
+  const { scene, measured, nodeBoxes, noteBoxes, routedEdges } = state
+  const { nodes } = measured
+
+  const occupiedCols = new Set<number>()
+  let minX = Infinity
+  let maxX = -Infinity
+
+  const trackX = (x: number) => {
+    if (x < minX) minX = x
+    if (x > maxX) maxX = x
+  }
+
+  const markSpan = (left: number, right: number) => {
+    trackX(left)
+    trackX(right)
+    for (let x = left; x <= right; x++) {
+      occupiedCols.add(x)
+    }
+  }
+
+  for (const m of nodes) {
+    const box = nodeBoxes.get(m.node.id)
+    if (!box) continue
+    trackX(box.left)
+    trackX(box.right)
+    if (m.node.kind === 'group') {
+      const headerTextW = Math.max(
+        m.node.label ? stringCellWidth(m.node.label) : 0,
+        m.node.sublabel ? stringCellWidth(m.node.sublabel) : 0,
+      )
+      const leftProtectEnd = Math.min(box.right, box.left + headerTextW + 3)
+      for (let x = box.left; x <= leftProtectEnd; x++) {
+        occupiedCols.add(x)
+      }
+      for (let x = Math.max(box.left, box.right - 1); x <= box.right; x++) {
+        occupiedCols.add(x)
+      }
+    } else {
+      for (let x = box.left; x <= box.right; x++) {
+        occupiedCols.add(x)
+      }
+    }
+  }
+
+  for (const [, box] of noteBoxes) {
+    markSpan(box.left, box.right)
+  }
+
+  for (const re of routedEdges) {
+    const { route, measuredEdge, labelPoint, startLabelPoint, startLabelAlign, endLabelPoint, endLabelAlign } = re
+    for (const p of route) {
+      trackX(p.x)
+      occupiedCols.add(p.x)
+    }
+
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1]
+      const b = route[i]
+      if (a.x === b.x) {
+        occupiedCols.add(a.x)
+      }
+    }
+
+    if (route.length >= 2) {
+      const startReq = Math.max(1, measuredEdge.startSpan)
+      const sUx = Math.sign(route[1].x - route[0].x)
+      if (sUx !== 0) {
+        const sSegLen = Math.abs(route[1].x - route[0].x)
+        const reserve = Math.min(sSegLen, startReq)
+        for (let i = 0; i <= reserve; i++) {
+          occupiedCols.add(route[0].x + sUx * i)
+        }
+      }
+
+      const endReq = Math.max(1, measuredEdge.endSpan)
+      const last = route[route.length - 1]
+      const prev = route[route.length - 2]
+      const eUx = Math.sign(prev.x - last.x)
+      if (eUx !== 0) {
+        const eSegLen = Math.abs(prev.x - last.x)
+        const reserve = Math.min(eSegLen, endReq)
+        for (let i = 0; i <= reserve; i++) {
+          occupiedCols.add(last.x + eUx * i)
+        }
+      }
+    }
+
+    if (labelPoint && measuredEdge.edge.label) {
+      const span = alignedHorizontalSpan(labelPoint.x, measuredEdge.edge.label, 'center')
+      markSpan(span.left, span.right)
+    }
+    if (startLabelPoint && measuredEdge.edge.startLabel) {
+      const span = alignedHorizontalSpan(startLabelPoint.x, measuredEdge.edge.startLabel, startLabelAlign ?? 'left')
+      markSpan(span.left, span.right)
+    }
+    if (endLabelPoint && measuredEdge.edge.endLabel) {
+      const span = alignedHorizontalSpan(endLabelPoint.x, measuredEdge.edge.endLabel, endLabelAlign ?? 'left')
+      markSpan(span.left, span.right)
+    }
+  }
+
+  if (minX === Infinity || maxX === -Infinity) {
+    return state
+  }
+
+  const xMapping = new Map<number, number>()
+  let outX = minX
+  let emptyRun = 0
+  for (let x = minX; x <= maxX; x++) {
+    if (occupiedCols.has(x)) {
+      emptyRun = 0
+      xMapping.set(x, outX)
+      outX += 1
+    } else {
+      emptyRun += 1
+      if (emptyRun <= MAX_EMPTY_SLICE_RUN_X) {
+        xMapping.set(x, outX)
+        outX += 1
+      } else {
+        xMapping.set(x, outX - 1)
+      }
+    }
+  }
+
+  const mapX = (x: number): number => {
+    const mapped = xMapping.get(x)
+    if (mapped !== undefined) return mapped
+    if (x < minX) return x
+    return outX - 1 + (x - maxX)
+  }
+
+  const nextNodeBoxes = new Map<string, GridBox>()
+  for (const [id, box] of nodeBoxes) {
+    nextNodeBoxes.set(id, remapBoxX(box, mapX))
+  }
+
+  const nextNoteBoxes = new Map<string, GridBox>()
+  for (const [id, box] of noteBoxes) {
+    nextNoteBoxes.set(id, remapBoxX(box, mapX))
+  }
+
+  const nextRoutedEdges: RoutedEdge[] = routedEdges.map(re => ({
+    ...re,
+    route: re.route.map(p => ({ x: mapX(p.x), y: p.y })),
+    labelPoint: re.labelPoint ? { x: mapX(re.labelPoint.x), y: re.labelPoint.y } : undefined,
+    startLabelPoint: re.startLabelPoint ? { x: mapX(re.startLabelPoint.x), y: re.startLabelPoint.y } : undefined,
+    endLabelPoint: re.endLabelPoint ? { x: mapX(re.endLabelPoint.x), y: re.endLabelPoint.y } : undefined,
+  }))
+
+  return {
+    scene,
+    measured,
+    nodeBoxes: nextNodeBoxes,
+    noteBoxes: nextNoteBoxes,
+    routedEdges: nextRoutedEdges,
+  }
+}
+
+/**
+ * Stage 5: Pure Empty-Slice Strip Removal (Y rows + X columns).
+ * Removes globally empty vertical pass-through rows and horizontal pass-through columns
+ * while preserving 100% of box dimensions, group headers, route bends, terminal marker stubs, and labels.
+ */
+export function compactSceneGaps(routed: RoutedGraphScene): CompactedGraphScene {
+  return compactColumns(compactRows(routed))
 }

@@ -1,5 +1,5 @@
-import { stringCellWidth } from '@pintora/core'
-import type { IDiagramTextArtist, TextArtistOptions, TextCharset, TextDiagramOp, TextDiagramPlan } from '@pintora/core'
+import { stringCellWidth, wrapTextByCellWidth } from '@pintora/core'
+import type { IDiagramTextArtist, TextArtistOptions, TextDiagramOp, TextDiagramPlan } from '@pintora/core'
 import { getConf, type SequenceConf } from './config'
 import type { SequenceDiagramIR } from './db'
 import { buildSequenceSemanticModel, type SequenceBlockModel, type SequenceSemanticModel } from './semantic-model'
@@ -26,11 +26,7 @@ function formatMessageText(text: string, sequenceNumber?: number): string {
   return text
 }
 
-function solveSequencePlan(
-  model: SequenceSemanticModel,
-  spacing: SpacingParams,
-  charset: TextCharset = 'unicode',
-): TextDiagramPlan {
+function solveSequencePlan(model: SequenceSemanticModel, spacing: SpacingParams): TextDiagramPlan {
   const { participants, participantBoxes, events, blocks, activations } = model
   const N = participants.length
 
@@ -40,7 +36,17 @@ function solveSequencePlan(
       return {
         width: tw,
         height: 1,
-        ops: [{ type: 'text', x: Math.floor(tw / 2), y: 0, text: model.title, align: 'center', layer: 'overlay' }],
+        ops: [
+          {
+            type: 'text',
+            x: Math.floor(tw / 2),
+            y: 0,
+            text: model.title,
+            align: 'center',
+            layer: 'overlay',
+            role: 'title',
+          },
+        ],
       }
     }
     return { width: 1, height: 1, ops: [] }
@@ -231,6 +237,7 @@ function solveSequencePlan(
       text: model.title,
       align: 'center',
       layer: 'overlay',
+      role: 'title',
     })
     cursorY = 2
   }
@@ -563,6 +570,7 @@ function solveSequencePlan(
       to: { x: cx, y: lifelineEndY },
       stroke: 'solid',
       layer: 'edge',
+      role: 'muted',
     })
     ops.push({
       type: 'box',
@@ -609,9 +617,9 @@ function solveSequencePlan(
     }
   }
 
-  // 8. Emit activations (edge layer, after lifelines so activation bar replaces lifeline, before node text so labels stay intact)
-  const activationChar = charset === 'ascii' ? '#' : '┃'
-  for (const act of activations) {
+  // 8. Emit activations as single-column 'heavy' (depth 0 -> ┃) and 'double' (depth >= 1 -> ║) line spans
+  const sortedActivations = activations.slice().sort((a, b) => a.level - b.level)
+  for (const act of sortedActivations) {
     const idx = orderById.get(act.actorId)
     if (idx === undefined) continue
     const yStart = slotAnchorY.get(act.startSlot) ?? lifelineStartY
@@ -619,13 +627,12 @@ function solveSequencePlan(
     const top = Math.min(yStart, yEnd)
     const bot = Math.max(yStart, yEnd)
     ops.push({
-      type: 'fill',
-      x: C[idx],
-      y: top,
-      width: 1,
-      height: bot - top + 1,
-      char: activationChar,
+      type: 'line',
+      from: { x: C[idx], y: top },
+      to: { x: C[idx], y: bot },
+      stroke: act.level >= 1 ? 'double' : 'heavy',
       layer: 'edge',
+      role: 'accent',
     })
   }
 
@@ -636,31 +643,39 @@ function solveSequencePlan(
   }
 }
 
+function wrapSequenceModelForMaxWidth(model: SequenceSemanticModel, maxWidth: number): SequenceSemanticModel {
+  const wrapCols = Math.max(16, Math.min(36, Math.floor(maxWidth * 0.4)))
+  return {
+    ...model,
+    events: model.events.map(ev => {
+      if (ev.kind === 'message' && ev.text) {
+        return { ...ev, text: wrapTextByCellWidth(ev.text, wrapCols).join('\n') }
+      }
+      if (ev.kind === 'note' && ev.text) {
+        return { ...ev, text: wrapTextByCellWidth(ev.text, wrapCols).join('\n') }
+      }
+      return ev
+    }),
+  }
+}
+
 export function compileSequenceModelToTextPlan(
   model: SequenceSemanticModel,
   opts?: TextArtistOptions,
 ): TextDiagramPlan {
-  const charset: TextCharset = opts?.charset ?? 'unicode'
-  let plan = solveSequencePlan(
-    model,
-    {
-      actorPad: 4,
-      baseHeaderGap: 4,
-      nestingStep: 2,
-    },
-    charset,
-  )
+  let plan = solveSequencePlan(model, {
+    actorPad: 4,
+    baseHeaderGap: 4,
+    nestingStep: 2,
+  })
 
   if (opts?.maxWidth && plan.width > opts.maxWidth) {
-    const compactPlan = solveSequencePlan(
-      model,
-      {
-        actorPad: 2,
-        baseHeaderGap: 2,
-        nestingStep: 1,
-      },
-      charset,
-    )
+    const wrappedModel = wrapSequenceModelForMaxWidth(model, opts.maxWidth)
+    const compactPlan = solveSequencePlan(wrappedModel, {
+      actorPad: 2,
+      baseHeaderGap: 2,
+      nestingStep: 1,
+    })
     if (compactPlan.width < plan.width) {
       plan = compactPlan
     }

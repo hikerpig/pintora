@@ -53,6 +53,8 @@ export type PintoraConfig = {
       charset: 'unicode' | 'ascii'
       /** Optional maximum character width for plain-text output */
       maxWidth?: number
+      /** Optional ANSI color mode: 'none' (default) | 'ansi16' | 'ansi256' | 'truecolor' */
+      colorMode?: 'none' | 'ansi16' | 'ansi256' | 'truecolor'
     }
   }
   themeConfig: {

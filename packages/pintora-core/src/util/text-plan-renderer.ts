@@ -1,5 +1,6 @@
 import type {
   TextCharset,
+  TextColorMode,
   TextDiagramBoxOp,
   TextDiagramLayer,
   TextDiagramLineOp,
@@ -7,15 +8,17 @@ import type {
   TextDiagramPlan,
   TextDiagramTextOp,
   TextEndpointMarker,
+  TextSemanticRole,
 } from '../types/graphics'
 import { LINE_E, LINE_N, LINE_S, LINE_W, TextCanvas } from './text-canvas'
 import { stringCellWidth } from './text-grid-metric'
 
 export type RenderTextPlanOptions = {
   charset?: TextCharset
+  colorMode?: TextColorMode
 }
 
-type CardinalDir = 'R' | 'L' | 'D' | 'U'
+export type CardinalDir = 'R' | 'L' | 'D' | 'U'
 
 const LAYER_RANK: Record<TextDiagramLayer, number> = {
   bg: 0,
@@ -24,7 +27,7 @@ const LAYER_RANK: Record<TextDiagramLayer, number> = {
   overlay: 3,
 }
 
-type MarkerGlyphSpec = {
+export type MarkerGlyphSpec = {
   inner: string
   outer?: string
 }
@@ -207,6 +210,7 @@ function drawBox(canvas: TextCanvas, op: TextDiagramBoxOp): void {
   const stroke = op.stroke ?? 'solid'
   const cornerStyle = op.cornerStyle ?? 'sharp'
   const opaque = op.opaque !== false
+  const borderRole: TextSemanticRole = op.role ?? 'border'
 
   if (opaque) {
     canvas.clearRect(x, y, width, height)
@@ -218,71 +222,85 @@ function drawBox(canvas: TextCanvas, op: TextDiagramBoxOp): void {
   const bottom = y + height - 1
 
   if (width === 1 && height === 1) {
-    canvas.putLine(left, top, LINE_E | LINE_W, stroke)
+    canvas.putLine(left, top, LINE_E | LINE_W, stroke, { role: borderRole })
     return
   }
 
   if (cornerStyle === 'sloped' && height >= 3 && width >= 2) {
-    canvas.putChar(left, top, '/')
-    canvas.putChar(right, top, '\\')
-    canvas.putChar(left, bottom, '\\')
-    canvas.putChar(right, bottom, '/')
+    canvas.putChar(left, top, '/', borderRole)
+    canvas.putChar(right, top, '\\', borderRole)
+    canvas.putChar(left, bottom, '\\', borderRole)
+    canvas.putChar(right, bottom, '/', borderRole)
 
     for (let rx = left + 1; rx < right; rx++) {
-      canvas.putLine(rx, top, LINE_E | LINE_W, stroke)
-      canvas.putLine(rx, bottom, LINE_E | LINE_W, stroke)
+      canvas.putLine(rx, top, LINE_E | LINE_W, stroke, { role: borderRole })
+      canvas.putLine(rx, bottom, LINE_E | LINE_W, stroke, { role: borderRole })
     }
 
     const midY = top + Math.floor(height / 2)
     for (let ry = top + 1; ry < bottom; ry++) {
       if (ry === midY) {
-        canvas.putChar(left, ry, '<')
-        canvas.putChar(right, ry, '>')
+        canvas.putChar(left, ry, '<', borderRole)
+        canvas.putChar(right, ry, '>', borderRole)
       } else {
-        canvas.putLine(left, ry, LINE_N | LINE_S, stroke)
-        canvas.putLine(right, ry, LINE_N | LINE_S, stroke)
+        canvas.putLine(left, ry, LINE_N | LINE_S, stroke, { role: borderRole })
+        canvas.putLine(right, ry, LINE_N | LINE_S, stroke, { role: borderRole })
       }
     }
     return
   }
 
   const isRound = cornerStyle === 'round'
-  canvas.putLine(left, top, LINE_E | LINE_S, stroke, { roundCorner: isRound })
+  canvas.putLine(left, top, LINE_E | LINE_S, stroke, { roundCorner: isRound, role: borderRole })
   if (right > left) {
-    canvas.putLine(right, top, LINE_W | LINE_S, stroke, { roundCorner: isRound })
+    canvas.putLine(right, top, LINE_W | LINE_S, stroke, { roundCorner: isRound, role: borderRole })
   }
   if (bottom > top) {
-    canvas.putLine(left, bottom, LINE_N | LINE_E, stroke, { roundCorner: isRound })
+    canvas.putLine(left, bottom, LINE_N | LINE_E, stroke, { roundCorner: isRound, role: borderRole })
   }
   if (right > left && bottom > top) {
-    canvas.putLine(right, bottom, LINE_N | LINE_W, stroke, { roundCorner: isRound })
+    canvas.putLine(right, bottom, LINE_N | LINE_W, stroke, { roundCorner: isRound, role: borderRole })
   }
 
   for (let rx = left + 1; rx < right; rx++) {
-    canvas.putLine(rx, top, LINE_E | LINE_W, stroke)
+    canvas.putLine(rx, top, LINE_E | LINE_W, stroke, { role: borderRole })
     if (bottom > top) {
-      canvas.putLine(rx, bottom, LINE_E | LINE_W, stroke)
+      canvas.putLine(rx, bottom, LINE_E | LINE_W, stroke, { role: borderRole })
     }
   }
 
   for (let ry = top + 1; ry < bottom; ry++) {
-    canvas.putLine(left, ry, LINE_N | LINE_S, stroke)
+    canvas.putLine(left, ry, LINE_N | LINE_S, stroke, { role: borderRole })
     if (right > left) {
-      canvas.putLine(right, ry, LINE_N | LINE_S, stroke)
+      canvas.putLine(right, ry, LINE_N | LINE_S, stroke, { role: borderRole })
     }
   }
 
   if (op.dividers && op.dividers.length > 0 && right > left) {
     for (const dy of op.dividers) {
       if (dy <= top || dy >= bottom) continue
-      canvas.putLine(left, dy, LINE_E, stroke)
-      canvas.putLine(right, dy, LINE_W, stroke)
+      canvas.putLine(left, dy, LINE_E, stroke, { role: 'divider' })
+      canvas.putLine(right, dy, LINE_W, stroke, { role: 'divider' })
       for (let rx = left + 1; rx < right; rx++) {
-        canvas.putLine(rx, dy, LINE_E | LINE_W, stroke)
+        canvas.putLine(rx, dy, LINE_E | LINE_W, stroke, { role: 'divider' })
       }
     }
   }
 }
+
+/**
+ * Single-source marker glyph lookup shared by TextPlanRenderer and @pintora/harness.
+ */
+export function resolveTextMarkerSpec(
+  marker: Exclude<TextEndpointMarker, 'none'>,
+  dir: CardinalDir,
+  charset: TextCharset = 'unicode',
+): MarkerGlyphSpec {
+  const table = charset === 'ascii' ? ASCII_MARKERS : UNICODE_MARKERS
+  return table[marker][dir]
+}
+
+export const resolveTextMarkerGlyph = resolveTextMarkerSpec
 
 function drawEndpointMarker(
   canvas: TextCanvas,
@@ -292,14 +310,14 @@ function drawEndpointMarker(
   ux: number,
   uy: number,
   segLength: number,
+  role: TextSemanticRole = 'marker',
 ): void {
   if (!marker || marker === 'none') return
   const dir: CardinalDir = ux > 0 ? 'R' : ux < 0 ? 'L' : uy > 0 ? 'D' : 'U'
-  const table = canvas.charset === 'ascii' ? ASCII_MARKERS : UNICODE_MARKERS
-  const spec = table[marker][dir]
-  canvas.putChar(ex, ey, spec.inner)
+  const spec = resolveTextMarkerSpec(marker, dir, canvas.charset)
+  canvas.putChar(ex, ey, spec.inner, role)
   if (spec.outer && segLength >= 2) {
-    canvas.putChar(ex - ux, ey - uy, spec.outer)
+    canvas.putChar(ex - ux, ey - uy, spec.outer, role)
   }
 }
 
@@ -308,6 +326,7 @@ function drawLine(canvas: TextCanvas, op: TextDiagramLineOp): void {
   const stroke = op.stroke ?? 'solid'
   const startMarker = op.startMarker
   const endMarker = op.endMarker
+  const lineRole: TextSemanticRole = op.role ?? 'edge'
 
   if (from.y === to.y) {
     const y = from.y
@@ -317,11 +336,11 @@ function drawLine(canvas: TextCanvas, op: TextDiagramLineOp): void {
     const segLength = right - left + 1
 
     if (left === right) {
-      canvas.putLine(left, y, LINE_E | LINE_W, stroke)
+      canvas.putLine(left, y, LINE_E | LINE_W, stroke, { role: lineRole })
     } else {
       for (let x = left; x <= right; x++) {
         const mask = x === left ? LINE_E : x === right ? LINE_W : LINE_E | LINE_W
-        canvas.putLine(x, y, mask, stroke)
+        canvas.putLine(x, y, mask, stroke, { role: lineRole })
       }
     }
 
@@ -339,7 +358,7 @@ function drawLine(canvas: TextCanvas, op: TextDiagramLineOp): void {
 
     for (let y = top; y <= bottom; y++) {
       const mask = y === top ? LINE_S : y === bottom ? LINE_N : LINE_N | LINE_S
-      canvas.putLine(x, y, mask, stroke)
+      canvas.putLine(x, y, mask, stroke, { role: lineRole })
     }
 
     drawEndpointMarker(canvas, startMarker, x, from.y, 0, -uy, segLength)
@@ -365,11 +384,11 @@ export function renderTextDiagramPlan(plan: TextDiagramPlan, opts?: RenderTextPl
     } else if (op.type === 'line') {
       drawLine(canvas, op)
     } else if (op.type === 'fill') {
-      canvas.fillRect(op.x, op.y, op.width, op.height, op.char)
+      canvas.fillRect(op.x, op.y, op.width, op.height, op.char, op.role)
     } else if (op.type === 'text') {
-      canvas.putText(alignedTextX(op), op.y, op.text)
+      canvas.putText(alignedTextX(op), op.y, op.text, op.role ?? 'label')
     }
   }
 
-  return canvas.toString()
+  return canvas.toString({ colorMode: opts?.colorMode })
 }

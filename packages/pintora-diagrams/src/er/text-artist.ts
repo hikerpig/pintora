@@ -83,6 +83,7 @@ export function erIRToGraphScene(ir: ErDiagramIR, conf: ErConf): GraphScene {
       endMarker: 'triangle',
       label: 'ISA',
       splitWithDummy: true,
+      bundleGroup: `er-isa:${inh.sup}`,
     })
   })
 

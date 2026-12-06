@@ -19,6 +19,7 @@ Date: 2026-12-06
 | `docs/design/<topic>.md` | **Living Designs (Engineering Contracts)**: current architecture, invariants, and verification entry points (topic-named, no dates or sequence numbers) | Progress logs, phase checklists, superseded proposals |
 | `docs/adr/NNNN-<topic>.md` | Major architectural decisions (ADRs) requiring chronological trade-off history | Routine implementation choices |
 | `docs/guide/` | Maintenance discipline, authoring guides, troubleshooting, and workflows | Feature-specific engineering contracts |
+| `docs/research/` | Architectural comparisons, ecosystem surveys, and forward-looking roadmaps | Normative current-behavior contracts |
 | `docs/changes/<slug>/` & `docs/changes/README.md` | Active execution specs, candidate designs, implementation plans, and change ledger | Routine bug-fix notes, scattered parallel plans |
 | `docs/changes/archive/<slug>/` | Completed change artifacts and Delivery & Closure records | Authoritative current-behavior prose |
 | `docs/archive/` | Superseded historical designs and retrospectives (with superseding link at top) | Authoritative rules alongside current designs |
@@ -32,7 +33,7 @@ Create optional subdirectories only when they have real content, and register th
 ## Living Designs
 
 - [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md) · [ADR-0001](adr/0001-dual-target-text-compilation.md) · [Authoring Guide](guide/ascii-text-plan-authoring.md) · [Closure Record](changes/archive/dual-target-text-architecture/design.md#delivery--closure): Decoupled zero-DOM Graphic and Text compilation pipelines, `TextDiagramPlan` v2, `GraphScene -> TextGraphBackend` 6-stage pipeline, `SequenceSemanticModel` pure grid solver, 8/8 diagram coverage, CLI `.txt`, and `@pintora/harness` label parity (landed on `feat-renderer-ascii-v3`).
-- [Pintora Harness Design](design/pintora-harness.md) · [Closure Record](changes/archive/text-simplification-and-harness-loop/plan.md#delivery--closure): 3-tier visual & zero-DOM Plan v2 inspection harness (`check-text`, `run-case --target both`, pinpoint `(x, y)` display-column crops, boundary-aware label parity, and serverless `side-by-side-pack` across 15 cases / 8 diagram types).
+- [Pintora Harness Design](design/pintora-harness.md) · [Closure Record](changes/archive/text-simplification-and-harness-loop/plan.md#delivery--closure): 3-tier visual & zero-DOM Plan v2 inspection harness (`check-text`, `run-case --target both`, pinpoint `(x, y)` display-column crops, boundary-aware label parity, and serverless `side-by-side-pack` across 18 cases / 8 diagram types).
 
 `design/` files are named and maintained by topic without dates or sequence numbers; related topics cross-reference each other via links.
 
@@ -41,6 +42,7 @@ Create optional subdirectories only when they have real content, and register th
 ## Changes & Archives
 
 - [Change Ledger & Archive Index](changes/README.md)
+- Latest archived: [`text-renderer-expressiveness`](changes/archive/text-renderer-expressiveness/plan.md#delivery--closure)
 
 ---
 
@@ -68,4 +70,3 @@ The following documents are preserved for historical context only and do not des
 - [2026-05-10 ASCII Harness Metrics Design](archive/2026-05-10-ascii-harness-metrics.md) (partially evolved into `@pintora/harness` v2 and `label-parity`)
 - [2026-05-23 Class ASCII Render & Shared Layout Design](archive/2026-05-23-class-diagram-ascii-render-design.md) · [Shared Layout](archive/2026-05-23-class-diagram-shared-layout-design.md) (superseded by `GraphScene -> TextGraphBackend`)
 - [2026-05-23 DOT ASCII Renderer Design](archive/2026-05-23-dot-diagram-ascii-renderer-design.md) (superseded by [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md))
-- [ASCII Renderer Retrospective](archive/ascii-renderer-retrospective.md) (pre-refactor historical retrospective)

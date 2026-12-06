@@ -1,4 +1,13 @@
-import { configApi, diagramRegistry, logger, parseAndDrawText, renderTextDiagramPlan, renderToText } from '../index'
+import {
+  configApi,
+  diagramRegistry,
+  logger,
+  parseAndDrawText,
+  renderTextDiagramPlan,
+  renderToText,
+  resolveTextMarkerSpec,
+  wrapTextByCellWidth,
+} from '../index'
 import type { IDiagram, TextDiagramPlan } from '../type'
 
 describe('renderTextDiagramPlan v2', () => {
@@ -304,5 +313,65 @@ describe('parseAndDrawText and renderToText config precedence', () => {
     } finally {
       warnSpy.mockRestore()
     }
+  })
+
+  it('renders heavy and double strokes with precedence (double > heavy > solid > dashed) in unicode and ascii', () => {
+    const plan: TextDiagramPlan = {
+      width: 14,
+      height: 5,
+      ops: [
+        { type: 'box', x: 0, y: 0, width: 6, height: 3, stroke: 'heavy', layer: 'node' },
+        { type: 'box', x: 7, y: 0, width: 6, height: 3, stroke: 'double', layer: 'node' },
+        { type: 'line', from: { x: 0, y: 4 }, to: { x: 6, y: 4 }, stroke: 'dashed', layer: 'edge' },
+        { type: 'line', from: { x: 2, y: 4 }, to: { x: 6, y: 4 }, stroke: 'heavy', layer: 'edge' },
+        { type: 'line', from: { x: 4, y: 4 }, to: { x: 6, y: 4 }, stroke: 'double', layer: 'edge' },
+      ],
+    }
+
+    const uni = renderTextDiagramPlan(plan, { charset: 'unicode' }).split('\n')
+    expect(uni[0]).toBe('┏━━━━┓ ╔════╗')
+    expect(uni[1]).toBe('┃    ┃ ║    ║')
+    expect(uni[2]).toBe('┗━━━━┛ ╚════╝')
+    expect(uni[4]).toBe('╌╌━━═══')
+
+    const asc = renderTextDiagramPlan(plan, { charset: 'ascii' }).split('\n')
+    expect(asc[0]).toBe('+====+ +====+')
+    expect(asc[1]).toBe('|    | |    |')
+    expect(asc[2]).toBe('+====+ +====+')
+    expect(asc[4]).toBe('..=====')
+  })
+
+  it('wraps text safely with wrapTextByCellWidth preserving atomic ASCII tokens and breaking CJK', () => {
+    expect(wrapTextByCellWidth('hello world from pintora', 12)).toEqual(['hello world', 'from pintora'])
+    expect(wrapTextByCellWidth('AlphaService handles requests', 10)).toEqual(['AlphaService', 'handles', 'requests'])
+    expect(wrapTextByCellWidth('中文文本自动换行测试', 8)).toEqual(['中文文本', '自动换行', '测试'])
+    expect(wrapTextByCellWidth('line1\nline2', 20)).toEqual(['line1', 'line2'])
+  })
+
+  it('supports opt-in ANSI colorMode while keeping colorMode none free of escape sequences', () => {
+    const plan: TextDiagramPlan = {
+      width: 10,
+      height: 3,
+      ops: [
+        { type: 'box', x: 0, y: 0, width: 8, height: 3, layer: 'node' },
+        { type: 'text', x: 4, y: 1, text: 'Hello', align: 'center', role: 'label', layer: 'node' },
+      ],
+    }
+
+    const plain = renderTextDiagramPlan(plan, { charset: 'unicode', colorMode: 'none' })
+    expect(plain).not.toContain('\x1b[')
+
+    const ansi16 = renderTextDiagramPlan(plan, { charset: 'unicode', colorMode: 'ansi16' })
+    expect(ansi16).toContain('\x1b[2m')
+    expect(ansi16).toContain('\x1b[0m')
+    expect(ansi16).toContain('Hello')
+
+    const truecolor = renderTextDiagramPlan(plan, { charset: 'unicode', colorMode: 'truecolor' })
+    expect(truecolor).toContain('\x1b[38;2;107;114;128m')
+  })
+
+  it('exports resolveTextMarkerSpec as single-source marker lookup', () => {
+    expect(resolveTextMarkerSpec('er-one-many', 'R', 'unicode')).toEqual({ outer: '│', inner: '╟' })
+    expect(resolveTextMarkerSpec('triangle', 'R', 'ascii')).toEqual({ outer: '|', inner: '>' })
   })
 })

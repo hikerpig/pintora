@@ -65,4 +65,18 @@ erDiagram
     expect(asc).toContain('o<')
     expect(asc).not.toMatch(/[┌┐└┘─│○╤╟╢╧═║]/)
   })
+
+  it('bundles multiple ER inheritances targeting the same super-entity onto one shared ISA port', () => {
+    const code = `
+erDiagram
+  CUSTOMER inherit PERSON
+  AGENT inherit PERSON
+`
+    const uni = renderToText(code, { charset: 'unicode' })
+    expect(uni).toContain('CUSTOMER')
+    expect(uni).toContain('AGENT')
+    expect(uni).toContain('PERSON')
+    // Both ISA edges converge onto a single ▽ endpoint on PERSON
+    expect((uni.match(/▽/g) || []).length).toBe(1)
+  })
 })

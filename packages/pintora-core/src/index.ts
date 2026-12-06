@@ -14,6 +14,7 @@ import {
   DeepPartial,
   TextArtistOptions,
   TextCharset,
+  TextColorMode,
   TextDiagramPlan,
   TextRendererConfig,
 } from './type'
@@ -40,6 +41,8 @@ export type DrawTextOptions = {
   config?: DeepPartial<PintoraConfig>
 } & TextArtistOptions
 
+const VALID_COLOR_MODES = new Set<TextColorMode>(['none', 'ansi16', 'ansi256', 'truecolor'])
+
 function resolveTextRendererConfig(diagramIR: unknown, opts?: DrawTextOptions): TextRendererConfig {
   const ir = diagramIR as {
     configParams?: ConfigParam[]
@@ -48,6 +51,7 @@ function resolveTextRendererConfig(diagramIR: unknown, opts?: DrawTextOptions): 
 
   let paramCharset: TextCharset | undefined
   let paramMaxWidth: number | undefined
+  let paramColorMode: TextColorMode | undefined
   if (Array.isArray(ir?.configParams)) {
     for (const param of ir.configParams) {
       if (param.key === 'textCharset' && (param.value === 'unicode' || param.value === 'ascii')) {
@@ -57,6 +61,8 @@ function resolveTextRendererConfig(diagramIR: unknown, opts?: DrawTextOptions): 
         if (!isNaN(parsed) && parsed > 0) {
           paramMaxWidth = parsed
         }
+      } else if (param.key === 'textColor' && VALID_COLOR_MODES.has(param.value as TextColorMode)) {
+        paramColorMode = param.value as TextColorMode
       }
     }
   }
@@ -80,7 +86,19 @@ function resolveTextRendererConfig(diagramIR: unknown, opts?: DrawTextOptions): 
     callConfigTextRenderer?.maxWidth ??
     globalTextRenderer?.maxWidth
 
-  return maxWidth !== undefined ? { charset, maxWidth } : { charset }
+  const colorMode: TextColorMode =
+    opts?.colorMode ??
+    paramColorMode ??
+    overrideTextRenderer?.colorMode ??
+    callConfigTextRenderer?.colorMode ??
+    globalTextRenderer?.colorMode ??
+    'none'
+
+  return {
+    charset,
+    ...(maxWidth !== undefined ? { maxWidth } : {}),
+    colorMode,
+  }
 }
 
 function getConfigForDiagram(diagram: { configKey?: string }, config?: DeepPartial<PintoraConfig>) {
@@ -187,7 +205,10 @@ export function parseAndDrawText(
 export function renderToText(text: string, opts?: DrawTextOptions): string {
   const result = parseAndDrawTextInternal(text, opts)
   if (!result) return ''
-  return renderTextDiagramPlan(result.plan, { charset: result.resolvedTextConfig.charset })
+  return renderTextDiagramPlan(result.plan, {
+    charset: result.resolvedTextConfig.charset,
+    colorMode: result.resolvedTextConfig.colorMode,
+  })
 }
 
 export const util = {

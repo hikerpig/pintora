@@ -88,6 +88,8 @@ Options:
   -w, --width             Width of output image
       --charset           Character set for plain-text (.txt) output
                                                    [choices: "unicode", "ascii"]
+      --text-color        ANSI color mode for plain-text (.txt) output
+                                   [choices: "none", "ansi16", "ansi256", "truecolor"]
 ```
 
 examples:
@@ -104,9 +106,10 @@ pintora render -i ../test-shared/example-files/sequence-2.pintora --theme dark -
 # Set canvas width to 1000, and set `core.useMaxWidth` to true by default
 pintora render -i ../test-shared/example-files/sequence.pintora --width 1000 -o sequence-w-1000.jpg
 
-# Render to plain-text (Unicode box-drawing by default, or --charset ascii)
+# Render to plain-text (Unicode box-drawing by default, or --charset ascii / --text-color)
 pintora render -i ../test-shared/example-files/sequence.pintora -o sequence.txt
 pintora render -i ../test-shared/example-files/sequence.pintora -o sequence-ascii.txt --charset ascii
+pintora render -i ../test-shared/example-files/sequence.pintora -o sequence-color.txt --text-color truecolor
 ```
 
 For more options and output examples of plain-text rendering, see [ASCII / Text Renderer](../advanced/ascii-renderer.mdx).

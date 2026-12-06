@@ -13,15 +13,15 @@ without JSDOM, Canvas font metrics, or SVG `Mark` construction.
 `TextDiagramPlan` is an already-laid-out integer-cell drawing plan:
 
 - Types live in `packages/pintora-core/src/types/graphics.ts`:
-  - `box`: `{ type: 'box', x, y, width, height, stroke?, cornerStyle?, opaque?, dividers?, layer? }`
-  - `line`: `{ type: 'line', from, to, stroke?, startMarker?, endMarker?, layer? }` (strictly orthogonal)
-  - `fill`: `{ type: 'fill', x, y, width, height, char, layer? }`
-  - `text`: `{ type: 'text', x, y, text, align?, layer? }`
+  - `box`: `{ type: 'box', x, y, width, height, stroke?, cornerStyle?, opaque?, dividers?, layer?, role? }`
+  - `line`: `{ type: 'line', from, to, stroke?, startMarker?, endMarker?, layer?, role?, junctionGroup? }` (strictly orthogonal; `stroke`: `'solid' | 'dashed' | 'heavy' | 'double'`)
+  - `fill`: `{ type: 'fill', x, y, width, height, char, layer?, role? }`
+  - `text`: `{ type: 'text', x, y, text, align?, layer?, role? }`
 - Layers sort deterministically: `'bg' -> 'edge' -> 'node' -> 'overlay'`.
 - Closed `TextEndpointMarker` vocabulary (13 values):
   `'none' | 'arrow' | 'open-arrow' | 'triangle' | 'diamond' | 'open-diamond' | 'cross' | 'circle' | 'er-one' | 'er-zero-one' | 'er-one-many' | 'er-many' | 'er-zero-many'`.
-- Renderer lives in `packages/pintora-core/src/util/text-plan-renderer.ts` (`renderTextDiagramPlan(plan, { charset })`) backed by the wide-grapheme-safe `TextCanvas` (`packages/pintora-core/src/util/text-canvas.ts`).
-- Single-source grapheme display width lives in `packages/pintora-core/src/util/text-grid-metric.ts` (`stringCellWidth`, `graphemeCellWidth`, `splitGraphemes`). Always import from `@pintora/core`; never duplicate local `widthOf` helpers.
+- Renderer lives in `packages/pintora-core/src/util/text-plan-renderer.ts` (`renderTextDiagramPlan(plan, { charset, colorMode })` and single-source `resolveTextMarkerSpec`) backed by the wide-grapheme-safe `TextCanvas` (`packages/pintora-core/src/util/text-canvas.ts`, supporting `'heavy'`/`'double'` strokes and optional ANSI `colorMode: 'none' | 'ansi16' | 'ansi256' | 'truecolor'`).
+- Single-source grapheme display width & soft wrapping live in `packages/pintora-core/src/util/text-grid-metric.ts` (`stringCellWidth`, `graphemeCellWidth`, `splitGraphemes`, `wrapTextByCellWidth`). Always import from `@pintora/core`; never duplicate local `widthOf` helpers.
 
 ## Authoring Rules
 
@@ -33,7 +33,7 @@ without JSDOM, Canvas font metrics, or SVG `Mark` construction.
 
 ## Shared Diagram Backends
 
-- **Graph family (`class`, `er`, `component`, `dot`)**: Map `DiagramIR` to `GraphScene` and compile via `compileGraphSceneToTextPlan(scene, opts)` in `packages/pintora-diagrams/src/util/graph-scene/` (6-stage pipeline: measure -> envelope Dagre -> unpack -> multi-port route -> pure empty-slice compact -> emit v2 plan).
+- **Graph family (`class`, `er`, `component`, `dot`)**: Map `DiagramIR` to `GraphScene` and compile via `compileGraphSceneToTextPlan(scene, opts)` in `packages/pintora-diagrams/src/util/graph-scene/` (6-stage pipeline: measure -> envelope Dagre -> unpack -> multi-port + interval-track route & group re-enclose -> bidirectional Y+X empty-slice compact -> emit v2 plan).
 - **Sequence (`sequence`)**: Build `SequenceSemanticModel` in `packages/pintora-diagrams/src/sequence/semantic-model.ts` and solve via the pure grid constraint solver in `packages/pintora-diagrams/src/sequence/text-artist.ts`.
 - **Structured block / tree / timeline (`activity`, `mindmap`, `gantt`)**: Use dedicated DOM-free planners emitting `TextDiagramPlan` v2 ops (`packages/pintora-diagrams/src/<type>/text-artist.ts`).
 - Every enum mapping (`Relation`, `Cardinality`, `LineType`, `DOTShapeType`, `LINETYPE`, etc.) must use `Record<EnumType, TargetType>` without a `default` branch so new grammar variants fail `tsc` until mapped.

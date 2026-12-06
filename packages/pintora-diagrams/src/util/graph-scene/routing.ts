@@ -128,6 +128,54 @@ function routePiercesObstacles(route: GridPoint[], obstacleBoxes: GridBox[]): Gr
   return findPiercedObstacles(route, obstacleBoxes)[0]
 }
 
+type TrackEntry = { min: number; max: number; group: string }
+
+class TrackRegistry {
+  private horiz = new Map<number, TrackEntry[]>()
+  private vert = new Map<number, TrackEntry[]>()
+
+  hasSegmentConflict(a: GridPoint, b: GridPoint, group: string): boolean {
+    if (a.y === b.y && a.x !== b.x) {
+      const list = this.horiz.get(a.y)
+      if (!list) return false
+      const min = Math.min(a.x, b.x)
+      const max = Math.max(a.x, b.x)
+      return list.some(e => e.group !== group && Math.max(e.min, min) <= Math.min(e.max, max))
+    }
+    if (a.x === b.x && a.y !== b.y) {
+      const list = this.vert.get(a.x)
+      if (!list) return false
+      const min = Math.min(a.y, b.y)
+      const max = Math.max(a.y, b.y)
+      return list.some(e => e.group !== group && Math.max(e.min, min) <= Math.min(e.max, max))
+    }
+    return false
+  }
+
+  hasRouteConflict(route: GridPoint[], group: string): boolean {
+    for (let i = 1; i < route.length; i++) {
+      if (this.hasSegmentConflict(route[i - 1], route[i], group)) return true
+    }
+    return false
+  }
+
+  recordRoute(route: GridPoint[], group: string): void {
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1]
+      const b = route[i]
+      if (a.y === b.y && a.x !== b.x) {
+        const list = this.horiz.get(a.y) ?? []
+        list.push({ min: Math.min(a.x, b.x), max: Math.max(a.x, b.x), group })
+        this.horiz.set(a.y, list)
+      } else if (a.x === b.x && a.y !== b.y) {
+        const list = this.vert.get(a.x) ?? []
+        list.push({ min: Math.min(a.y, b.y), max: Math.max(a.y, b.y), group })
+        this.vert.set(a.x, list)
+      }
+    }
+  }
+}
+
 function buildSideChannelDetour(
   start: GridPoint,
   startStub: GridPoint,
@@ -137,6 +185,8 @@ function buildSideChannelDetour(
   pierced: GridBox[],
   interiorWaypoints: GridPoint[],
   obstacleBoxes: GridBox[],
+  tracks?: TrackRegistry,
+  junctionGroup = '',
 ): GridPoint[] | undefined {
   const isVerticalFlow = sourceWall === 'bottom' || sourceWall === 'top'
   if (isVerticalFlow) {
@@ -148,7 +198,7 @@ function buildSideChannelDetour(
     const sides: Array<'left' | 'right'> = distLeft <= distRight ? ['left', 'right'] : ['right', 'left']
 
     for (const side of sides) {
-      for (let step = 0; step < 4; step++) {
+      for (let step = 0; step < 16; step++) {
         const bypassX = side === 'left' ? unionLeft - 2 - step * 2 : unionRight + 2 + step * 2
         const detour = simplifyRoute([
           start,
@@ -158,7 +208,10 @@ function buildSideChannelDetour(
           endStub,
           end,
         ])
-        if (!routePiercesObstacles(detour, obstacleBoxes)) {
+        if (
+          !routePiercesObstacles(detour, obstacleBoxes) &&
+          (!tracks || !tracks.hasRouteConflict(detour, junctionGroup))
+        ) {
           return detour
         }
       }
@@ -174,7 +227,7 @@ function buildSideChannelDetour(
   const sides: Array<'top' | 'bottom'> = distTop <= distBottom ? ['top', 'bottom'] : ['bottom', 'top']
 
   for (const side of sides) {
-    for (let step = 0; step < 4; step++) {
+    for (let step = 0; step < 16; step++) {
       const bypassY = side === 'top' ? unionTop - 2 - step * 2 : unionBottom + 2 + step * 2
       const detour = simplifyRoute([
         start,
@@ -184,7 +237,10 @@ function buildSideChannelDetour(
         endStub,
         end,
       ])
-      if (!routePiercesObstacles(detour, obstacleBoxes)) {
+      if (
+        !routePiercesObstacles(detour, obstacleBoxes) &&
+        (!tracks || !tracks.hasRouteConflict(detour, junctionGroup))
+      ) {
         return detour
       }
     }
@@ -216,6 +272,9 @@ function buildOrthogonalBetweenPorts(
   endReq: number,
   interiorWaypoints: GridPoint[],
   obstacleBoxes: GridBox[] = [],
+  assignedMidCoord?: number,
+  tracks?: TrackRegistry,
+  junctionGroup = '',
 ): GridPoint[] {
   const sOut = outwardVector(sourceWall)
   const tOut = outwardVector(targetWall)
@@ -245,24 +304,23 @@ function buildOrthogonalBetweenPorts(
     // Check if opposite walls are close enough that stub points would overshoot each other
     const dir = sourceWall === 'bottom' ? 1 : -1
     const dist = (end.y - start.y) * dir
-    if (dist < startReq + endReq) {
-      // Midpoint bend at half distance (still guarantees orthogonal approach into both endpoints)
-      const midY = start.y + dir * Math.max(startReq, Math.floor(dist / 2))
-      candidate = simplifyRoute([start, { x: start.x, y: midY }, { x: end.x, y: midY }, end])
-    } else {
-      const midY = Math.round((startStub.y + endStub.y) / 2)
-      candidate = simplifyRoute([start, { x: start.x, y: midY }, { x: end.x, y: midY }, end])
-    }
+    const midY =
+      assignedMidCoord !== undefined
+        ? assignedMidCoord
+        : dist < startReq + endReq
+        ? start.y + dir * Math.max(startReq, Math.floor(dist / 2))
+        : Math.round((startStub.y + endStub.y) / 2)
+    candidate = simplifyRoute([start, { x: start.x, y: midY }, { x: end.x, y: midY }, end])
   } else if (isOppositeHorizontal) {
     const dir = sourceWall === 'right' ? 1 : -1
     const dist = (end.x - start.x) * dir
-    if (dist < startReq + endReq) {
-      const midX = start.x + dir * Math.max(startReq, Math.floor(dist / 2))
-      candidate = simplifyRoute([start, { x: midX, y: start.y }, { x: midX, y: end.y }, end])
-    } else {
-      const midX = Math.round((startStub.x + endStub.x) / 2)
-      candidate = simplifyRoute([start, { x: midX, y: start.y }, { x: midX, y: end.y }, end])
-    }
+    const midX =
+      assignedMidCoord !== undefined
+        ? assignedMidCoord
+        : dist < startReq + endReq
+        ? start.x + dir * Math.max(startReq, Math.floor(dist / 2))
+        : Math.round((startStub.x + endStub.x) / 2)
+    candidate = simplifyRoute([start, { x: midX, y: start.y }, { x: midX, y: end.y }, end])
   } else {
     // General case (L-shape or Dagre-guided waypoints with preserved stubs)
     const raw: GridPoint[] = [start, startStub, ...interiorWaypoints, endStub, end]
@@ -270,14 +328,52 @@ function buildOrthogonalBetweenPorts(
   }
 
   const pierced = findPiercedObstacles(candidate, obstacleBoxes)
-  if (pierced.length === 0) return candidate
+  if (pierced.length === 0) {
+    if (tracks && tracks.hasRouteConflict(candidate, junctionGroup)) {
+      if (isOppositeVertical && start.x !== end.x && candidate.length === 4) {
+        const midY = candidate[1].y
+        for (const dx of [-1, 1, -2, 2]) {
+          const jogX = end.x + dx
+          const jogged = simplifyRoute([
+            start,
+            { x: start.x, y: midY },
+            { x: jogX, y: midY },
+            { x: jogX, y: endStub.y },
+            endStub,
+            end,
+          ])
+          if (!routePiercesObstacles(jogged, obstacleBoxes) && !tracks.hasRouteConflict(jogged, junctionGroup)) {
+            return jogged
+          }
+        }
+      } else if (isOppositeHorizontal && start.y !== end.y && candidate.length === 4) {
+        const midX = candidate[1].x
+        for (const dy of [-1, 1, -2, 2]) {
+          const jogY = end.y + dy
+          const jogged = simplifyRoute([
+            start,
+            { x: midX, y: start.y },
+            { x: midX, y: jogY },
+            { x: endStub.x, y: jogY },
+            endStub,
+            end,
+          ])
+          if (!routePiercesObstacles(jogged, obstacleBoxes) && !tracks.hasRouteConflict(jogged, junctionGroup)) {
+            return jogged
+          }
+        }
+      }
+    }
+    return candidate
+  }
 
   // Attempt 1: Dagre-guided interior waypoints
   if (interiorWaypoints.length > 0) {
     const dagreRoute = simplifyRoute(manhattanize([start, startStub, ...interiorWaypoints, endStub, end]))
     if (
       preservesTerminalDirections(dagreRoute, sourceWall, targetWall) &&
-      !routePiercesObstacles(dagreRoute, obstacleBoxes)
+      !routePiercesObstacles(dagreRoute, obstacleBoxes) &&
+      (!tracks || !tracks.hasRouteConflict(dagreRoute, junctionGroup))
     ) {
       return dagreRoute
     }
@@ -293,6 +389,8 @@ function buildOrthogonalBetweenPorts(
     pierced,
     interiorWaypoints,
     obstacleBoxes,
+    tracks,
+    junctionGroup,
   )
   return detour ?? candidate
 }
@@ -432,6 +530,7 @@ type PendingEndpoint = {
   nodeId: string
   wall: Wall
   sortKey: number
+  bundleGroup?: string
 }
 
 /**
@@ -503,7 +602,7 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
     }
   })
 
-  // Step 2: Distinct multi-port wall assignment
+  // Step 2: Distinct multi-port wall assignment (with explicit bundleGroup coalescing)
   const wallGroups = new Map<string, PendingEndpoint[]>()
   preps.forEach((prep, idx) => {
     if (prep.isSelfLoop) return
@@ -513,6 +612,7 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
       prep.sourceWall === 'top' || prep.sourceWall === 'bottom' ? prep.targetBox.centerX : prep.targetBox.centerY
     const tSort =
       prep.targetWall === 'top' || prep.targetWall === 'bottom' ? prep.sourceBox.centerX : prep.sourceBox.centerY
+    const bundleGroup = prep.measuredEdge.edge.bundleGroup
 
     const sList = wallGroups.get(sKey) ?? []
     sList.push({
@@ -521,6 +621,7 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
       nodeId: prep.measuredEdge.edge.from,
       wall: prep.sourceWall,
       sortKey: sSort,
+      bundleGroup,
     })
     wallGroups.set(sKey, sList)
 
@@ -531,6 +632,7 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
       nodeId: prep.measuredEdge.edge.to,
       wall: prep.targetWall,
       sortKey: tSort,
+      bundleGroup,
     })
     wallGroups.set(tKey, tList)
   })
@@ -540,16 +642,33 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
   let expandedAnyBox = false
 
   for (const [, list] of wallGroups) {
-    list.sort((a, b) => a.sortKey - b.sortKey || a.edgeIdx - b.edgeIdx)
     const nodeId = list[0].nodeId
     let box = nodeBoxes.get(nodeId)!
     const wall = list[0].wall
     const isHorizWall = wall === 'top' || wall === 'bottom'
-    const k = list.length
 
-    // Guarantee every edge on a wall gets a distinct non-corner cell with step >= 2.
-    // If the actual wall after Dagre layout is too narrow (e.g. side wall in TB or mixed in/out),
-    // expand that wall symmetrically before assigning ports.
+    // Coalesce endpoints sharing an explicit non-empty bundleGroup on the same (nodeId, wall) into one port slot
+    type PortSlot = { members: PendingEndpoint[]; sortKey: number; firstIdx: number }
+    const bundleMap = new Map<string, PendingEndpoint[]>()
+    const portSlots: PortSlot[] = []
+    for (const ep of list) {
+      if (ep.bundleGroup) {
+        const arr = bundleMap.get(ep.bundleGroup) ?? []
+        arr.push(ep)
+        bundleMap.set(ep.bundleGroup, arr)
+      } else {
+        portSlots.push({ members: [ep], sortKey: ep.sortKey, firstIdx: ep.edgeIdx })
+      }
+    }
+    for (const members of bundleMap.values()) {
+      const avgSort = members.reduce((sum, m) => sum + m.sortKey, 0) / members.length
+      const firstIdx = Math.min(...members.map(m => m.edgeIdx))
+      portSlots.push({ members, sortKey: avgSort, firstIdx })
+    }
+    portSlots.sort((a, b) => a.sortKey - b.sortKey || a.firstIdx - b.firstIdx)
+    const k = portSlots.length
+
+    // Guarantee every unbundled edge on a wall gets a distinct non-corner cell with step >= 2.
     const requiredOuterSpan = k <= 1 ? 3 : 2 * k + 1
     const measuredNode = measured.nodeMap.get(nodeId)
     const isBorderless = measuredNode?.node.kind === 'box' && measuredNode.node.borderless === true
@@ -602,10 +721,12 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
       }
     }
 
-    list.forEach((ep, i) => {
+    portSlots.forEach((slot, i) => {
       const pt = wallPortPoint(box, wall, slots[i])
-      if (ep.isStart) startPorts.set(ep.edgeIdx, pt)
-      else endPorts.set(ep.edgeIdx, pt)
+      for (const ep of slot.members) {
+        if (ep.isStart) startPorts.set(ep.edgeIdx, { ...pt })
+        else endPorts.set(ep.edgeIdx, { ...pt })
+      }
     })
   }
 
@@ -614,13 +735,176 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
     expandGroupsBottomUp(measured, nodeBoxes, noteBoxes, { preserveExistingBounds: true })
   }
 
+  // Step 2.5: Deterministic 1D interval track separation for inter-rank Z-bends
+  const shiftDownstream = (axis: 'y' | 'x', threshold: number, delta: number) => {
+    if (delta <= 0) return
+    for (const [id, box] of nodeBoxes) {
+      if (axis === 'y' && box.top > threshold) {
+        nodeBoxes.set(id, { ...box, top: box.top + delta, bottom: box.bottom + delta, centerY: box.centerY + delta })
+      } else if (axis === 'x' && box.left > threshold) {
+        nodeBoxes.set(id, { ...box, left: box.left + delta, right: box.right + delta, centerX: box.centerX + delta })
+      }
+    }
+    for (const [id, box] of noteBoxes) {
+      if (axis === 'y' && box.top > threshold) {
+        noteBoxes.set(id, { ...box, top: box.top + delta, bottom: box.bottom + delta, centerY: box.centerY + delta })
+      } else if (axis === 'x' && box.left > threshold) {
+        noteBoxes.set(id, { ...box, left: box.left + delta, right: box.right + delta, centerX: box.centerX + delta })
+      }
+    }
+    for (const [idx, pt] of startPorts) {
+      if (axis === 'y' && pt.y > threshold) startPorts.set(idx, { x: pt.x, y: pt.y + delta })
+      else if (axis === 'x' && pt.x > threshold) startPorts.set(idx, { x: pt.x + delta, y: pt.y })
+    }
+    for (const [idx, pt] of endPorts) {
+      if (axis === 'y' && pt.y > threshold) endPorts.set(idx, { x: pt.x, y: pt.y + delta })
+      else if (axis === 'x' && pt.x > threshold) endPorts.set(idx, { x: pt.x + delta, y: pt.y })
+    }
+    for (const prep of preps) {
+      if (prep.rawLabelPoint) {
+        if (axis === 'y' && prep.rawLabelPoint.y > threshold) prep.rawLabelPoint.y += delta
+        else if (axis === 'x' && prep.rawLabelPoint.x > threshold) prep.rawLabelPoint.x += delta
+      }
+      for (const wp of prep.interiorWaypoints) {
+        if (axis === 'y' && wp.y > threshold) wp.y += delta
+        else if (axis === 'x' && wp.x > threshold) wp.x += delta
+      }
+    }
+    expandGroupsBottomUp(measured, nodeBoxes, noteBoxes, { preserveExistingBounds: true })
+  }
+
+  type ZBendItem = {
+    edgeIdx: number
+    axis: 'y' | 'x'
+    channelStart: number
+    channelEnd: number
+    u: number
+    v: number
+    group: string
+  }
+
+  const assignedMidCoord = new Map<number, number>()
+  const zBendItems: ZBendItem[] = []
+
+  preps.forEach((prep, idx) => {
+    if (prep.isSelfLoop) return
+    const start = startPorts.get(idx)
+    const end = endPorts.get(idx)
+    if (!start || !end) return
+    const { sourceWall, targetWall, measuredEdge } = prep
+    const startReq = Math.max(1, measuredEdge.startSpan)
+    const endReq = Math.max(1, measuredEdge.endSpan)
+    const sOut = outwardVector(sourceWall)
+    const tOut = outwardVector(targetWall)
+    const startStub = { x: start.x + sOut.x * startReq, y: start.y + sOut.y * startReq }
+    const endStub = { x: end.x + tOut.x * endReq, y: end.y + tOut.y * endReq }
+    const group = measuredEdge.edge.bundleGroup ?? measuredEdge.edge.id
+
+    const isOppositeVertical =
+      (sourceWall === 'bottom' && targetWall === 'top' && end.y >= start.y) ||
+      (sourceWall === 'top' && targetWall === 'bottom' && end.y <= start.y)
+    const isOppositeHorizontal =
+      (sourceWall === 'right' && targetWall === 'left' && end.x >= start.x) ||
+      (sourceWall === 'left' && targetWall === 'right' && end.x <= start.x)
+
+    if (isOppositeVertical && start.x !== end.x) {
+      zBendItems.push({
+        edgeIdx: idx,
+        axis: 'y',
+        channelStart: Math.min(startStub.y, endStub.y),
+        channelEnd: Math.max(startStub.y, endStub.y),
+        u: Math.min(start.x, end.x),
+        v: Math.max(start.x, end.x),
+        group,
+      })
+    } else if (isOppositeHorizontal && start.y !== end.y) {
+      zBendItems.push({
+        edgeIdx: idx,
+        axis: 'x',
+        channelStart: Math.min(startStub.x, endStub.x),
+        channelEnd: Math.max(startStub.x, endStub.x),
+        u: Math.min(start.y, end.y),
+        v: Math.max(start.y, end.y),
+        group,
+      })
+    }
+  })
+
+  for (const axis of ['y', 'x'] as const) {
+    const items = zBendItems
+      .filter(it => it.axis === axis)
+      .sort((a, b) => a.channelStart - b.channelStart || a.channelEnd - b.channelEnd || a.edgeIdx - b.edgeIdx)
+    if (items.length <= 1) continue
+
+    type ChannelBucket = { channelStart: number; channelEnd: number; items: ZBendItem[] }
+    const buckets: ChannelBucket[] = []
+    for (const it of items) {
+      const prev = buckets[buckets.length - 1]
+      if (prev && it.channelStart <= prev.channelEnd) {
+        prev.channelEnd = Math.max(prev.channelEnd, it.channelEnd)
+        prev.items.push(it)
+      } else {
+        buckets.push({ channelStart: it.channelStart, channelEnd: it.channelEnd, items: [it] })
+      }
+    }
+
+    let cumulativeShift = 0
+    for (const bucket of buckets) {
+      bucket.channelStart += cumulativeShift
+      bucket.channelEnd += cumulativeShift
+      if (bucket.items.length <= 1) continue
+
+      const sorted = bucket.items.slice().sort((a, b) => a.u - b.u || a.v - b.v || a.edgeIdx - b.edgeIdx)
+      const tracks: Array<Array<{ u: number; v: number; group: string }>> = []
+      const itemTrack = new Map<number, number>()
+
+      for (const it of sorted) {
+        let chosen = -1
+        for (let t = 0; t < tracks.length; t++) {
+          const conflicts = tracks[t].some(
+            other => other.group !== it.group && Math.max(other.u, it.u) <= Math.min(other.v, it.v),
+          )
+          if (!conflicts) {
+            chosen = t
+            break
+          }
+        }
+        if (chosen === -1) {
+          chosen = tracks.length
+          tracks.push([])
+        }
+        tracks[chosen].push({ u: it.u, v: it.v, group: it.group })
+        itemTrack.set(it.edgeIdx, chosen)
+      }
+
+      const trackCount = tracks.length
+      if (trackCount <= 1) continue
+
+      let avail = bucket.channelEnd - bucket.channelStart + 1
+      if (trackCount > avail) {
+        const delta = trackCount - avail
+        shiftDownstream(axis, bucket.channelStart, delta)
+        bucket.channelEnd += delta
+        cumulativeShift += delta
+        avail = trackCount
+      }
+
+      const startOffset = Math.floor((avail - trackCount) / 2)
+      for (const it of sorted) {
+        const t = itemTrack.get(it.edgeIdx) ?? 0
+        assignedMidCoord.set(it.edgeIdx, bucket.channelStart + startOffset + t)
+      }
+    }
+  }
+
   const concreteNodeEntries = measured.nodes
     .filter(m => m.node.kind !== 'group')
     .map(m => ({ id: m.node.id, box: nodeBoxes.get(m.node.id) }))
     .filter((entry): entry is { id: string; box: GridBox } => Boolean(entry.box))
   const allNoteBoxes = Array.from(noteBoxes.values())
+  const trackRegistry = new TrackRegistry()
 
-  // Step 3: Build routes with dynamic endpoint approach preservation & place labels
+  // Step 3: Build routes with dynamic endpoint approach preservation, track separation & place labels
   const routedEdges: RoutedEdge[] = preps.map((prep, idx) => {
     const { measuredEdge, sourceWall, targetWall, isSelfLoop, rawLabelPoint, interiorWaypoints } = prep
     const { edge, startSpan, endSpan } = measuredEdge
@@ -629,6 +913,7 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
     const targetBox = nodeBoxes.get(edge.to) ?? prep.targetBox
     const startReq = Math.max(1, startSpan)
     const endReq = Math.max(1, endSpan)
+    const junctionGroup = edge.bundleGroup ?? edge.id
 
     let route: GridPoint[]
     if (isSelfLoop) {
@@ -657,8 +942,13 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
         endReq,
         interiorWaypoints,
         obstacleBoxes,
+        assignedMidCoord.get(idx),
+        trackRegistry,
+        junctionGroup,
       )
     }
+
+    trackRegistry.recordRoute(route, junctionGroup)
 
     let labelPoint: GridPoint | undefined
     if (edge.label) {
@@ -691,6 +981,54 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
       endLabelAlign,
     }
   })
+
+  // Step 4: Re-enclose common ancestor group bounds around internal edge detours
+  const getAncestorChain = (nodeId: string): string[] => {
+    const chain: string[] = []
+    let cur = measured.nodeMap.get(nodeId)?.node.parentId
+    while (cur) {
+      chain.push(cur)
+      cur = measured.nodeMap.get(cur)?.node.parentId
+    }
+    return chain
+  }
+
+  let grewGroupForDetour = false
+  for (const re of routedEdges) {
+    const fromAnc = getAncestorChain(re.measuredEdge.edge.from)
+    if (fromAnc.length === 0) continue
+    const toAncSet = new Set(getAncestorChain(re.measuredEdge.edge.to))
+    const commonGroupId = fromAnc.find(id => toAncSet.has(id))
+    if (!commonGroupId) continue
+    const gBox = nodeBoxes.get(commonGroupId)
+    if (!gBox) continue
+
+    let { left, right, top, bottom } = gBox
+    for (const pt of re.route) {
+      left = Math.min(left, pt.x - 1)
+      right = Math.max(right, pt.x + 1)
+      top = Math.min(top, pt.y - 1)
+      bottom = Math.max(bottom, pt.y + 1)
+    }
+    if (left !== gBox.left || right !== gBox.right || top !== gBox.top || bottom !== gBox.bottom) {
+      const width = right - left + 1
+      const height = bottom - top + 1
+      nodeBoxes.set(commonGroupId, {
+        left,
+        right,
+        top,
+        bottom,
+        width,
+        height,
+        centerX: left + Math.floor(width / 2),
+        centerY: top + Math.floor(height / 2),
+      })
+      grewGroupForDetour = true
+    }
+  }
+  if (grewGroupForDetour) {
+    expandGroupsBottomUp(measured, nodeBoxes, noteBoxes, { preserveExistingBounds: true })
+  }
 
   return {
     unpacked,

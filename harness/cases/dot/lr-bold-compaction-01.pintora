@@ -1,0 +1,9 @@
+dotDiagram
+  @param layoutDirection LR
+  digraph G {
+    Core [label="Core", style="bold"]
+    Router [label="Router"]
+    Sink [label="Sink", shape="ellipse"]
+    Core -> Router [style="bold"]
+    Router -> Sink [style="dashed"]
+  }

@@ -14,16 +14,16 @@ const DOT_SHAPE_MAP: Record<DOTShapeType, { cornerStyle?: 'sharp' | 'round' | 's
   plaintext: { borderless: true },
 }
 
-const DOT_NODE_STYLE_MAP: Record<NodeStyle, 'solid' | 'dashed'> = {
+const DOT_NODE_STYLE_MAP: Record<NodeStyle, 'solid' | 'dashed' | 'heavy'> = {
   solid: 'solid',
-  bold: 'solid',
+  bold: 'heavy',
   dashed: 'dashed',
   dotted: 'dashed',
 }
 
-const DOT_EDGE_STYLE_MAP: Record<EdgeStyle, 'solid' | 'dashed' | 'invis'> = {
+const DOT_EDGE_STYLE_MAP: Record<EdgeStyle, 'solid' | 'dashed' | 'heavy' | 'invis'> = {
   solid: 'solid',
-  bold: 'solid',
+  bold: 'heavy',
   dashed: 'dashed',
   dotted: 'dashed',
   invis: 'invis',

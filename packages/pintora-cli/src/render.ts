@@ -20,6 +20,7 @@ export async function render(opts: CLIRenderOptions): Promise<ReturnType<typeof 
     return pintoraStandalone.renderToText(opts.code, {
       charset: opts.charset,
       maxWidth: opts.maxWidth,
+      colorMode: opts.colorMode,
       config: opts.pintoraConfig,
     })
   }
