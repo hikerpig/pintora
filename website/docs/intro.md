@@ -12,8 +12,8 @@ Heavily inspired by [Mermaid.js](https://mermaid-js.github.io/mermaid/#/) and [P
 
 ## Features
 
-- In browser side, output SVG or Canvas.
-- In Node.js side, output PNG/JPG/SVG file.
+- In browser side, output SVG, Canvas, or [plain-text (Unicode / ASCII)](./advanced/ascii-renderer.mdx).
+- In Node.js side, output PNG/JPG/SVG or [plain-text (`.txt`)](./advanced/ascii-renderer.mdx) without DOM overhead.
 - \[Planning\] Modular and composable, load specific diagram implementaions only when needed, keep the core code lightweight.
 - Highly extensible, provide a plugin system for diagram developer to write and distribute their own diagrams. See [Write a custom diagram](./advanced/write-a-custom-diagram.md)
 

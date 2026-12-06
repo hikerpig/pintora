@@ -85,7 +85,9 @@ Options:
   -p, --pixel-ratio       Pixel ratio                               [default: 2]
   -b, --background-color  Background color
   -t, --theme             Pintora theme                     [default: "default"]
-  -w, --width             Canvas width
+  -w, --width             Width of output image
+      --charset           Character set for plain-text (.txt) output
+                                                   [choices: "unicode", "ascii"]
 ```
 
 examples:
@@ -101,4 +103,10 @@ pintora render -i ../test-shared/example-files/sequence-2.pintora --theme dark -
 
 # Set canvas width to 1000, and set `core.useMaxWidth` to true by default
 pintora render -i ../test-shared/example-files/sequence.pintora --width 1000 -o sequence-w-1000.jpg
+
+# Render to plain-text (Unicode box-drawing by default, or --charset ascii)
+pintora render -i ../test-shared/example-files/sequence.pintora -o sequence.txt
+pintora render -i ../test-shared/example-files/sequence.pintora -o sequence-ascii.txt --charset ascii
 ```
+
+For more options and output examples of plain-text rendering, see [ASCII / Text Renderer](../advanced/ascii-renderer.mdx).

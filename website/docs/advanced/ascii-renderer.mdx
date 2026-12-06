@@ -1,0 +1,278 @@
+---
+title: ASCII / Text Renderer
+sidebar_position: 2
+---
+
+Pintora can render all 8 built-in diagram types directly to plain-text diagrams using Unicode box-drawing characters or pure 7-bit ASCII.
+
+Text rendering is **zero-DOM**: it runs directly in Node.js, browsers, terminals, and edge runtimes without JSDOM, Canvas, or SVG measurement. This makes it ideal for:
+
+- Terminal / CLI output and developer tools
+- Markdown files, READMEs, RFCs, and PR comments
+- Log files and CI summaries
+- LLM / AI agent tool output
+
+## Quick Start
+
+### Zero-DOM JS / TS (`renderToText`)
+
+Use `pintora.renderToText` from `@pintora/standalone` to turn DSL text directly into a plain-text diagram string:
+
+```ts
+import pintora from '@pintora/standalone'
+
+const code = `
+sequenceDiagram
+  User->>Pintora: render DSL
+  Pintora-->>User: plain-text diagram
+`
+
+// Unicode box-drawing (default)
+const unicodeText = pintora.renderToText(code)
+
+// Pure 7-bit ASCII
+const asciiText = pintora.renderToText(code, { charset: 'ascii' })
+```
+
+### Browser DOM
+
+Pass `renderer: 'ascii'` to `pintora.renderTo`, or set `data-renderer="ascii"` on a `.pintora` element. Pintora mounts the result inside a `<pre>` element styled with a monospace font.
+
+```js
+import pintora from '@pintora/standalone'
+
+pintora.renderTo(code, {
+  container: document.querySelector('#diagram'),
+  renderer: 'ascii',
+  config: {
+    core: {
+      textRenderer: {
+        charset: 'unicode', // or 'ascii'
+        maxWidth: 80,
+      },
+    },
+  },
+  onRender(renderer) {
+    console.log(renderer.getTextContent())
+  },
+})
+```
+
+Or declaratively in HTML with `pintora.initBrowser()` / `pintora.renderContentOf()`:
+
+```html
+<pre class="pintora" data-renderer="ascii">
+sequenceDiagram
+  User->>Pintora: render DSL
+  Pintora-->>User: plain-text diagram
+</pre>
+```
+
+### CLI (`@pintora/cli`)
+
+Pass a `.txt` output path to `pintora render`. Use `--charset` to choose between `unicode` (default) and `ascii`:
+
+```sh
+# Unicode box-drawing output (default)
+pintora render -i diagram.pintora -o diagram.txt
+
+# Pure 7-bit ASCII output
+pintora render -i diagram.pintora -o diagram.txt --charset ascii
+```
+
+### Node.js Programmatic API (`@pintora/cli`)
+
+Use `renderToText` (or `render` with `mimeType: 'text/plain'`). Plain-text rendering uses the zero-DOM fast path and does not spawn a subprocess or load JSDOM / `node-canvas`.
+
+```ts
+import { render, renderToText } from '@pintora/cli'
+
+const text = await renderToText({
+  code,
+  charset: 'ascii',
+  maxWidth: 80,
+})
+
+// Equivalent via render():
+const sameText = await render({
+  code,
+  mimeType: 'text/plain',
+  charset: 'ascii',
+  maxWidth: 80,
+})
+```
+
+---
+
+## Parameters & Options
+
+### Core Options
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `charset` | `'unicode' \| 'ascii'` | `'unicode'` | Character set used for boxes, borders, lines, and arrowheads. `'unicode'` uses box-drawing characters (`┌ ─ ┐ │ ▶`); `'ascii'` uses pure 7-bit ASCII (`+ - \| >`). |
+| `maxWidth` | `number` (positive integer) | `undefined` | Optional target maximum width in monospace columns. When the default layout exceeds `maxWidth`, Pintora retries once with compact spacing. Content is never cropped; if the intrinsic minimum width still exceeds `maxWidth`, Pintora emits a warning and returns the full diagram. |
+
+### Global & Per-Render Config
+
+Configure defaults under `core` via `setConfig` or per-render `config`:
+
+```ts
+pintora.setConfig({
+  core: {
+    defaultRenderer: 'ascii',
+    textRenderer: {
+      charset: 'unicode',
+      maxWidth: 80,
+    },
+  },
+})
+```
+
+### In-DSL Directives
+
+You can also control text rendering options directly inside the Pintora DSL using `@param` or `@config`:
+
+| Directive | Example | Description |
+| --- | --- | --- |
+| `@param textCharset` | `@param textCharset ascii` | Sets `charset` (`unicode` or `ascii`) for this diagram. |
+| `@param textMaxWidth` / `@param maxWidth` | `@param textMaxWidth 80` | Sets `maxWidth` (positive integer) for this diagram. |
+| `@config(...)` | `@config({ "core": { "textRenderer": { "charset": "ascii", "maxWidth": 80 } } })` | Overrides `core.textRenderer` for this diagram via JSON config. |
+
+```pintora play renderer=ascii charset=ascii
+sequenceDiagram
+  @param textCharset ascii
+  @param textMaxWidth 60
+  User->>Pintora: render DSL
+  Pintora-->>User: plain-text diagram
+```
+
+### Option Precedence
+
+When the same option (`charset` or `maxWidth`) is specified in multiple places, Pintora resolves it in the following order (highest priority first):
+
+1. Direct call option (`opts.charset` / `opts.maxWidth` in `renderToText`, or `--charset` in CLI)
+2. In-DSL `@param` (`@param textCharset`, `@param textMaxWidth` / `@param maxWidth`)
+3. In-DSL `@config({ "core": { "textRenderer": ... } })`
+4. Per-call `config.core.textRenderer` passed to `renderToText` / `renderTo` / `render`
+5. Global `setConfig({ core: { textRenderer: ... } })`
+6. Built-in default (`charset: 'unicode'`, `maxWidth: undefined`)
+
+### Relevant Diagram Configs
+
+In addition to `textRenderer` options, several diagram-level configs also apply to text output:
+
+- `layoutDirection` (`'TB' | 'LR'`): respected by `er`, `class`, and `dot` diagrams.
+- `mirrorActors` / `showSequenceNumbers`: respected by `sequence` diagrams.
+- `axisFormat`: respected by `gantt` diagrams.
+
+---
+
+## Showcase
+
+All 8 Pintora diagram types are rendered live below. Use the **Unicode**, **ASCII**, and **SVG** buttons under each example to compare output modes.
+
+### Sequence Diagram
+
+```pintora play renderer=ascii
+sequenceDiagram
+  User->>Pintora: render DSL
+  activate Pintora
+  Pintora-->>User: plain-text diagram
+  deactivate Pintora
+```
+
+### Entity Relationship Diagram
+
+```pintora play renderer=ascii
+erDiagram
+  CUSTOMER ||--o{ ORDER : places
+  ORDER ||--|{ LINE_ITEM : contains
+  CUSTOMER {
+    string name
+    string email
+  }
+```
+
+### Component Diagram
+
+```pintora play renderer=ascii
+componentDiagram
+  package "Web" {
+    [Frontend]
+  }
+  [Frontend] --> [API] : HTTP
+  [API] --> [Database] : SQL
+```
+
+### Activity Diagram
+
+```pintora play renderer=ascii
+activityDiagram
+  start
+  :Receive DSL;
+  if (valid?) then (yes)
+    :Render text;
+  else (no)
+    :Show error;
+  endif
+  end
+```
+
+### Mind Map
+
+```pintora play renderer=ascii
+mindmap
+  * Pintora
+  ** Output
+  *** SVG
+  *** Canvas
+  *** ASCII / Unicode
+  ** Runtimes
+  *** Browser
+  *** Node.js
+```
+
+### Gantt Diagram
+
+```pintora play renderer=ascii
+gantt
+  title Release Plan
+  dateFormat YYYY-MM-DD
+  section Core
+  Parser   :a1, 2026-01-01, 5d
+  Renderer :a2, after a1, 5d
+  section Docs
+  Website  :a3, after a2, 3d
+```
+
+### DOT Diagram
+
+```pintora play renderer=ascii
+dotDiagram
+  digraph G {
+    Parse -> Layout -> Render;
+    Layout -> Cache [style=dashed];
+  }
+```
+
+### Class Diagram
+
+```pintora play renderer=ascii
+classDiagram
+  class Renderer {
+    +render()
+  }
+  class AsciiRenderer {
+    +getTextContent()
+  }
+  Renderer <|.. AsciiRenderer
+```
+
+---
+
+## Notes & Limitations
+
+- **Monospace font required**: Plain-text alignment assumes a monospace font. Wide characters (such as CJK glyphs and emoji) are measured by terminal cell width so box borders stay aligned.
+- **No styling / theme colors**: Theme colors, backgrounds, and font styles do not apply to plain-text output.
+- **No interactive events**: `AsciiRenderer` outputs a static `<pre>` element and does not emit `DiagramEvent` callbacks.

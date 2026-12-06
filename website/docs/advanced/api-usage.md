@@ -19,7 +19,8 @@ Here are some useful APIs.
 ```ts
 interface PintoraStandalone {
   renderTo(code: string, options: RenderToOptions): void
-  renderContentOf(container: HTMLElement, options: RenderContentOptions = {}): void;
+  renderContentOf(container: HTMLElement, options: RenderContentOptions = {}): void
+  renderToText(code: string, options?: DrawTextOptions): string
 }
 
 type RenderContentOptions = {
@@ -74,7 +75,7 @@ pintora.renderTo(code, {
 
 This function will call `pintora.renderTo` underneath, and will read some dataset of the container element to get some options for one render.
 
-- `data-renderer`, pintora RendererType, currently `svg` and `canvas` are supported.
+- `data-renderer`, pintora `RendererType`, currently `svg`, `canvas`, and `ascii` are supported.
 
 For example:
 
@@ -91,6 +92,21 @@ mindmap
     pintora.renderContentOf(codeElement)
   })
 </script>
+```
+
+### renderToText(code, options?)
+
+Zero-DOM entry point that renders Pintora DSL directly to a plain-text (Unicode or ASCII) diagram string. Works in browsers, Node.js, and edge runtimes without DOM or Canvas dependencies. See [ASCII / Text Renderer](./ascii-renderer.mdx) for full options and examples.
+
+```ts
+type DrawTextOptions = {
+  charset?: 'unicode' | 'ascii' // default: 'unicode'
+  maxWidth?: number
+  config?: DeepPartial<PintoraConfig>
+  onError?(error: Error): void
+}
+
+const text = pintora.renderToText(code, { charset: 'ascii', maxWidth: 80 })
 ```
 
 ### pintora.diagramEventMananger
@@ -156,20 +172,30 @@ export type CLIRenderOptions = {
    */
   width?: number
   /**
+   * Character set for plain-text ('text/plain') output: 'unicode' (default) or 'ascii'
+   */
+  charset?: 'unicode' | 'ascii'
+  /**
+   * Optional maximum character width for plain-text output
+   */
+  maxWidth?: number
+  /**
    * Whether we should run render in a subprocess rather in current process.
    * If you call the `render` function, by default this is true, to avoid polluting the global environment.
    */
   renderInSubprocess?: boolean
 }
 
-export function render(options: CLIRenderOptions): Promise<string | buffer>
+export function render(options: CLIRenderOptions): Promise<string | Buffer>
+export function renderToText(options: Omit<CLIRenderOptions, 'mimeType'>): Promise<string>
 ```
 
 Current supported `mimeType`
 
-- image/svg+xml
-- image/jpeg
-- image/png
+- `image/svg+xml`
+- `image/jpeg`
+- `image/png`
+- `text/plain` (zero-DOM plain-text output; see [ASCII / Text Renderer](./ascii-renderer.mdx))
 
 Some example code:
 

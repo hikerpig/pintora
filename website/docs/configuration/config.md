@@ -44,10 +44,16 @@ pintora.default.renderTo(code, {
 ```ts
 export type PintoraConfig = {
   core: {
-    /** by default it's 'svg' */
+    /** 'svg' | 'canvas' | 'ascii', by default it's 'svg' */
     defaultRenderer: string
     defaultFontFamily: string
     useMaxWidth: boolean
+    textRenderer: {
+      /** 'unicode' (default) or 'ascii' */
+      charset: 'unicode' | 'ascii'
+      /** Optional maximum character width for plain-text output */
+      maxWidth?: number
+    }
   }
   themeConfig: {
     theme: string
