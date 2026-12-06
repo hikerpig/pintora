@@ -1,68 +1,71 @@
-# Pintora 工程文档
+# Pintora Engineering Documentation
 
-状态：工程文档唯一索引；各专题的现行合同、验收范围与已知边界见正文。
+Status: Single index for all Pintora engineering documentation (shared by humans and AI agents).
 
-日期：2026-12-06
+Date: 2026-12-06
 
-## 维护入口与目录契约
+## Entry Points & Directory Contract
 
-- [文档维护纪律](guide/documentation-discipline.md)：事实分层、执行 Spec 与最终 Design 的升格规则、验证口径与评审关口。
-- [术语表](../.ai/docs/glossary.md)：Pintora 核心领域术语。
-- [Agent 地图](../AGENTS.md) 与 [架构总览](../.ai/docs/architecture/overview.md)：面向编码 Agent 的精简导航与包依赖图。
-- [change-delivery skill](../.ai/skills/change-delivery/SKILL.md)：执行 Spec → 分 Phase 实施与 CR → 升格 Design 并归档的标准工作流。
-- [add-new-diagram skill](../.ai/skills/add-new-diagram/SKILL.md)：新增图表类型（parser + artist + textArtist + config）的完整步骤。
+- [Documentation Discipline](guide/documentation-discipline.md): Fact layering, execution-spec to living-design promotion rules, verification standards, and review gates.
+- [Architecture Overview](architecture/overview.md) · [Glossary](glossary.md) · [Three-Piece Diagram Pattern](patterns/diagram-three-piece.md)
+- [Agent Map](../AGENTS.md): Repo quick-facts and routing for coding agents.
+- [change-delivery skill](../.ai/skills/change-delivery/SKILL.md): Workflow for Execution Spec -> Phased Implementation & CR -> Design Promotion & Archival.
+- [add-new-diagram skill](../.ai/skills/add-new-diagram/SKILL.md): End-to-end steps for adding a new diagram type (parser + artist + textArtist + config).
 
-| 位置 | 装什么 | 不装什么 |
+| Location | What belongs here | What does NOT belong here |
 | :--- | :--- | :--- |
-| `docs/README.md` | 工程文档唯一索引与目录契约 | 专题规则正文 |
-| `docs/design/<topic>.md` | **现行最终设计（Living Design / 工程合同）**、不变量与验证入口；按主题命名，不带日期或编号 | 实施进度、Phase 流水账、已被取代的草案 |
-| `docs/changes/<slug>/` 与 `docs/changes/README.md` | 进行中变更的执行 Spec / 候选 Design / Plan 及变更台账 | 日常修 bug 流水、平行拆散的计划 |
-| `docs/changes/archive/<slug>/` | 已结束变更的历史执行产物与「交付与收口」结论 | 当前行为的权威正文 |
-| `docs/guide/` | 维护纪律、运行、排障与协作流程 | 具体功能设计正文 |
-| `docs/archive/` | 已被整体取代的历史设计方案或复盘材料（文首标明取代去向） | 与现行方案并列的权威规则 |
-| `.ai/docs/adr/NNNN-<topic>.md` | 需追溯先后关系的重大架构取舍（ADR） | 日常技术选择 |
-| `.ai/docs/` | Agent 精简导航、写作速查与 Skill（引用 `docs/design/`，不复制长篇合同） | 重复维护的详细工程合同 |
-| `website/docs/` | 面向外部用户的 DSL 语法与使用文档 | 内部实现与工程演进细节 |
+| `docs/README.md` | Single engineering index and directory contract | Detailed topic rules |
+| `docs/architecture/`, `docs/patterns/`, `docs/glossary.md` | Cross-package architecture, reusable patterns, and domain terminology | Ephemeral change plans |
+| `docs/design/<topic>.md` | **Living Designs (Engineering Contracts)**: current architecture, invariants, and verification entry points (topic-named, no dates or sequence numbers) | Progress logs, phase checklists, superseded proposals |
+| `docs/adr/NNNN-<topic>.md` | Major architectural decisions (ADRs) requiring chronological trade-off history | Routine implementation choices |
+| `docs/guide/` | Maintenance discipline, authoring guides, troubleshooting, and workflows | Feature-specific engineering contracts |
+| `docs/changes/<slug>/` & `docs/changes/README.md` | Active execution specs, candidate designs, implementation plans, and change ledger | Routine bug-fix notes, scattered parallel plans |
+| `docs/changes/archive/<slug>/` | Completed change artifacts and Delivery & Closure records | Authoritative current-behavior prose |
+| `docs/archive/` | Superseded historical designs and retrospectives (with superseding link at top) | Authoritative rules alongside current designs |
+| `.ai/skills/` | Imperative agent skill recipes (`SKILL.md`), symlinked to tool dirs via `pnpm ai:link` | Engineering documentation |
+| `website/docs/` | External user-facing DSL syntax and usage documentation | Internal architecture and change history |
 
-按需建目录：仅在首次有实际内容时创建子目录并在本索引登记。
-
----
-
-## 现行技术设计（Living Design）
-
-- [双目标文本渲染架构与管线](design/text-rendering.md) · [ADR-0001](../.ai/docs/adr/0001-dual-target-text-compilation.md) · [作者速查](../.ai/docs/ascii-text-plan-authoring.md) · [变更收口](changes/archive/dual-target-text-architecture/design.md#交付与收口)：Graphic 与 Text 完全解耦的零 DOM 编译管道、`TextDiagramPlan` v2、`GraphScene -> TextGraphBackend` 6 阶段管线、`SequenceSemanticModel` 纯网格求解器、8/8 图表覆盖、CLI `.txt` 与 `@pintora/harness` 标签齐套校验（已合入 `feat-renderer-ascii-v3`）。
-
-`design/` 按主题命名与维护，不加日期或顺序号；相关专题通过链接互引。
+Create optional subdirectories only when they have real content, and register them in this index.
 
 ---
 
-## 变更台账与归档
+## Living Designs
 
-- [变更索引与归档台账](changes/README.md)
+- [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md) · [ADR-0001](adr/0001-dual-target-text-compilation.md) · [Authoring Guide](guide/ascii-text-plan-authoring.md) · [Closure Record](changes/archive/dual-target-text-architecture/design.md#delivery--closure): Decoupled zero-DOM Graphic and Text compilation pipelines, `TextDiagramPlan` v2, `GraphScene -> TextGraphBackend` 6-stage pipeline, `SequenceSemanticModel` pure grid solver, 8/8 diagram coverage, CLI `.txt`, and `@pintora/harness` label parity (landed on `feat-renderer-ascii-v3`).
+- [Pintora Harness Design](design/pintora-harness.md): Visual & ASCII inspection harness design.
 
----
-
-## 重大架构决策（ADR）
-
-- [ADR 索引](../.ai/docs/adr/README.md)
-- [ADR-0001：双目标文本编译架构](../.ai/docs/adr/0001-dual-target-text-compilation.md)
+`design/` files are named and maintained by topic without dates or sequence numbers; related topics cross-reference each other via links.
 
 ---
 
-## 维护指南
+## Changes & Archives
 
-- [文档维护纪律与评审关口](guide/documentation-discipline.md)
+- [Change Ledger & Archive Index](changes/README.md)
 
 ---
 
-## 历史归档（已被取代）
+## Architecture Decision Records (ADRs)
 
-以下文档仅作历史演进参考，不再代表现行行为：
+- [ADR Index](adr/README.md)
+- [ADR-0001: Dual-Target Text Compilation Architecture](adr/0001-dual-target-text-compilation.md)
 
-- [2026-02-13 早期 ASCII Renderer 调研](archive/2026-02-13-ascii-renderer.md)（已被 [双目标文本渲染架构与管线](design/text-rendering.md) 取代）
-- [2026-04-19 Sequence ASCII 渲染设计（像素快照版）](archive/2026-04-19-sequence-ascii-renderer-design.md)（已被 [双目标文本渲染架构与管线](design/text-rendering.md) 取代）
-- [2026-05-10 TextDiagramPlan v1 边界设计](archive/2026-05-10-ascii-text-plan-boundary-design.md)（已被 [双目标文本渲染架构与管线](design/text-rendering.md) 取代）
-- [2026-05-10 ASCII Harness 指标设计](archive/2026-05-10-ascii-harness-metrics.md)（部分指标已演进至 `@pintora/harness` v2 与 `label-parity`）
-- [2026-05-23 Class ASCII 渲染与共享布局设计](archive/2026-05-23-class-diagram-ascii-render-design.md) · [共享布局](archive/2026-05-23-class-diagram-shared-layout-design.md)（已被 `GraphScene -> TextGraphBackend` 取代）
-- [2026-05-23 DOT ASCII 渲染设计](archive/2026-05-23-dot-diagram-ascii-renderer-design.md)（已被 [双目标文本渲染架构与管线](design/text-rendering.md) 取代）
-- [ASCII Renderer 演进复盘](archive/ascii-renderer-retrospective.md)（双目标架构重构前的历史复盘）
+---
+
+## Guides
+
+- [Documentation Discipline & Review Gates](guide/documentation-discipline.md)
+- [ASCII / Plain-Text Plan Authoring (`TextDiagramPlan` v2)](guide/ascii-text-plan-authoring.md)
+
+---
+
+## Historical Archive (Superseded)
+
+The following documents are preserved for historical context only and do not describe current behavior:
+
+- [2026-02-13 Early ASCII Renderer Exploration](archive/2026-02-13-ascii-renderer.md) (superseded by [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md))
+- [2026-04-19 Sequence ASCII Renderer Design (Pixel Snapshot)](archive/2026-04-19-sequence-ascii-renderer-design.md) (superseded by [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md))
+- [2026-05-10 TextDiagramPlan v1 Boundary Design](archive/2026-05-10-ascii-text-plan-boundary-design.md) (superseded by [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md))
+- [2026-05-10 ASCII Harness Metrics Design](archive/2026-05-10-ascii-harness-metrics.md) (partially evolved into `@pintora/harness` v2 and `label-parity`)
+- [2026-05-23 Class ASCII Render & Shared Layout Design](archive/2026-05-23-class-diagram-ascii-render-design.md) · [Shared Layout](archive/2026-05-23-class-diagram-shared-layout-design.md) (superseded by `GraphScene -> TextGraphBackend`)
+- [2026-05-23 DOT ASCII Renderer Design](archive/2026-05-23-dot-diagram-ascii-renderer-design.md) (superseded by [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md))
+- [ASCII Renderer Retrospective](archive/ascii-renderer-retrospective.md) (pre-refactor historical retrospective)

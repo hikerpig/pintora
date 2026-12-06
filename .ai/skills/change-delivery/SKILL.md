@@ -38,10 +38,10 @@ triggers: "new spec, execution spec, change delivery, promote design, archive sp
 Once all phases pass verification and CR:
 
 1. **Promote**: Distill the settled contracts, invariants, verification entry points, and known boundaries into `docs/design/<topic>.md` (strip temporary phase plans and progress chatter).
-2. **ADR (only if needed)**: Record major architectural trade-offs with long-term consequences in `.ai/docs/adr/NNNN-<topic>.md`.
-3. **Sync Agent Navigation**: Update concise references in `.ai/docs/`, `AGENTS.md`, package `AGENTS.md`, and affected skills.
+2. **ADR (only if needed)**: Record major architectural trade-offs with long-term consequences in `docs/adr/NNNN-<topic>.md`.
+3. **Sync Navigation**: Update `AGENTS.md`, package `AGENTS.md`, `docs/README.md`, and affected skills.
 4. **Close & Archive**:
-   - Append `## 交付与收口` to the change's main doc (`plan.md` or `design.md`) with: completion date, commit range, verification evidence, known non-blocking follow-ups, and links to the promoted `docs/design/<topic>.md`.
+   - Append `## Delivery & Closure` to the change's main doc (`plan.md` or `design.md`) with: completion date, commit range, verification evidence, known non-blocking follow-ups, and links to the promoted `docs/design/<topic>.md`.
    - Move `docs/changes/<slug>/` to `docs/changes/archive/<slug>/`.
    - Move any fully superseded standalone docs to `docs/archive/`.
    - Update `docs/changes/README.md` and `docs/README.md`.

@@ -65,4 +65,4 @@ pintora.registerDiagram('myDiagram', {
 
 ## Adding a new diagram
 
-Follow the full step-by-step in [`.ai/skills/add-new-diagram/SKILL.md`](../../skills/add-new-diagram/SKILL.md).
+Follow the full step-by-step in [`.ai/skills/add-new-diagram/SKILL.md`](../../.ai/skills/add-new-diagram/SKILL.md).

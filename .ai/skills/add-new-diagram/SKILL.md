@@ -11,7 +11,7 @@ triggers: "add diagram, new diagram type, register diagram, parser artist config
 - `pnpm install` succeeds locally and the workspace builds.
 - You have read:
   - `packages/pintora-diagrams/AGENTS.md`
-  - `.ai/docs/patterns/diagram-three-piece.md`
+  - `docs/patterns/diagram-three-piece.md`
 
 ## Steps
 
@@ -46,7 +46,7 @@ Create `packages/pintora-diagrams/src/<type>/text-artist.ts` implementing `IDiag
 
 - For node-edge graph diagrams, map `DiagramIR` to `GraphScene` and compile with `compileGraphSceneToTextPlan` from `packages/pintora-diagrams/src/util/graph-scene/`.
 - Use `stringCellWidth` from `@pintora/core` and map diagram enums exhaustively via `Record<EnumType, TargetType>`.
-- See `.ai/docs/ascii-text-plan-authoring.md` for full v2 plan rules.
+- See `docs/guide/ascii-text-plan-authoring.md` for full v2 plan rules.
 
 ### 5. Write the config
 

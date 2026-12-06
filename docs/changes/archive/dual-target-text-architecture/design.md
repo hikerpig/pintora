@@ -2,8 +2,8 @@
 
 Date: 2026-12-05
 Status: Archived (2026-12-06) — Superseded by living design [docs/design/text-rendering.md](../../../design/text-rendering.md)
-Related ADR: [ADR-0001](../../../../.ai/docs/adr/0001-dual-target-text-compilation.md)
-Glossary: [`.ai/docs/glossary.md`](../../../../.ai/docs/glossary.md)
+Related ADR: [ADR-0001](../../../adr/0001-dual-target-text-compilation.md)
+Glossary: [`docs/glossary.md`](../../../glossary.md)
 Companion Sub-Specs:
 - [`TextGraphBackend` Detailed Pipeline & Geometric Invariants](text-graph-backend-pipeline-design.md)
 - [`SequenceSemanticModel` & Pure Grid Layout Design](sequence-semantic-and-grid-layout-design.md)
@@ -463,24 +463,24 @@ To guarantee `pnpm compile && pnpm test` passes at the end of **every** phase wi
 
 ---
 
-## 交付与收口
+## Delivery & Closure
 
-- **完成日期**：2026-12-06
-- **分支与 Commits**：`feat-renderer-ascii-v3`
-  - `466b2aa9` Phase 1 & 2（`@pintora/core` 文本运行时、CLI `.txt`、`GraphScene -> TextGraphBackend`、`class`/`er`/`component`/`dot` `TextArtist`）
-  - `357cb68a` Phase 3（`SequenceSemanticModel` + `SequenceTextArtist`、`activity`/`mindmap`/`gantt` v2 迁移、`standalone`/`AsciiRenderer` 切换、彻底删除 v1 桥接与 `GraphicsIR.rendererData`）
-  - `9ea6334c` Phase 4（`@pintora/harness` 零 DOM `renderHarnessAscii`、8/8 图表 `checkSvgTextLabelParity`、`.ai/docs` 与 `AGENTS.md` 同步）
-- **现行长期文档去向**：
-  - 最终工程合同：[docs/design/text-rendering.md](../../../design/text-rendering.md)
-  - 重大架构决策：[ADR-0001](../../../../.ai/docs/adr/0001-dual-target-text-compilation.md)
-  - Agent 写作速查：[`.ai/docs/ascii-text-plan-authoring.md`](../../../../.ai/docs/ascii-text-plan-authoring.md)
-- **验证证据**：
-  - `pnpm compile`：11/11 包编译通过。
-  - `pnpm test`：53/53 suites、329/329 tests、26/26 snapshots 通过（含全部 8/8 图表 `@jest-environment node` 零 DOM 单测；`er`/`sequence`/`gantt` 快照仅删去废弃 `rendererData`，0 行 SVG Mark 变更）。
-  - `pnpm --filter @pintora/harness test`：26/26 suites、134/134 tests 通过（含 8/8 图表 SVG/Unicode/ASCII 标签齐套）。
-  - `pnpm ai:lint`：`ai-lint: ok`。
-  - 跨 Agent CR：`omp` 逐阶段复核通过（Phase 1–2 / Phase 3 / Phase 4）。
-- **已知非阻塞遗留项**（已同步至 [docs/design/text-rendering.md#5-已知边界与非目标](../../../design/text-rendering.md#5-已知边界与非目标)）：
-  1. `sequence/text-artist.ts` 嵌套 `activate` 未按 `activation.level` 偏列。
-  2. `@pintora/harness` `label-parity.ts` 子串包含对极短标签不够严格，且 `hasMalformedCorner` 按码位而非显示列宽索引。
-  3. `extractExpectedDomainLabels` 暂未将 `class` 的 `namespace` 列入双端齐套校验。
+- **Completed**: 2026-12-06
+- **Branch & Commits**: `feat-renderer-ascii-v3`
+  - `466b2aa9` Phase 1 & 2 (`@pintora/core` text runtime, CLI `.txt`, `GraphScene -> TextGraphBackend`, `class`/`er`/`component`/`dot` `TextArtist`)
+  - `357cb68a` Phase 3 (`SequenceSemanticModel` + `SequenceTextArtist`, `activity`/`mindmap`/`gantt` v2 migration, `standalone`/`AsciiRenderer` cutover, removal of v1 bridge and `GraphicsIR.rendererData`)
+  - `9ea6334c` Phase 4 (`@pintora/harness` zero-DOM `renderHarnessAscii`, 8/8 `checkSvgTextLabelParity`, `.ai/docs` and `AGENTS.md` updates)
+- **Promoted Living Docs**:
+  - Living Design: [docs/design/text-rendering.md](../../../design/text-rendering.md)
+  - ADR: [ADR-0001](../../../adr/0001-dual-target-text-compilation.md)
+  - Authoring Guide: [`docs/guide/ascii-text-plan-authoring.md`](../../../guide/ascii-text-plan-authoring.md)
+- **Verification Evidence**:
+  - `pnpm compile`: 11/11 packages compiled cleanly.
+  - `pnpm test`: 53/53 suites, 329/329 tests, 26/26 snapshots passed (all 8/8 diagrams have `@jest-environment node` zero-DOM tests; `er`/`sequence`/`gantt` snapshot updates only deleted deprecated `rendererData` with 0 SVG Mark changes).
+  - `pnpm --filter @pintora/harness test`: 26/26 suites, 134/134 tests passed (including 8/8 SVG/Unicode/ASCII label parity).
+  - `pnpm ai:lint`: `ai-lint: ok`.
+  - Cross-agent CR: approved by `omp` across Phase 1–2, Phase 3, and Phase 4.
+- **Known Non-Blocking Follow-ups** (carried into [docs/design/text-rendering.md#5-known-boundaries--non-goals](../../../design/text-rendering.md#5-known-boundaries--non-goals)):
+  1. Nested `activate` in `sequence/text-artist.ts` does not offset columns by `activation.level`.
+  2. `@pintora/harness` `label-parity.ts` substring matching is permissive for very short labels, and `hasMalformedCorner` indexes by code point rather than display column.
+  3. `extractExpectedDomainLabels` does not yet include `class` `namespace` titles.

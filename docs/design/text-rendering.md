@@ -1,16 +1,16 @@
-# 双目标文本渲染架构与管线
+# Dual-Target Text Rendering Architecture & Pipeline
 
-状态：现行工程合同（Living Design）；所有 8 类图表已落地并通过验证。
+Status: Living Design (Engineering Contract); implemented and verified across all 8 diagram types.
 
-日期：2026-12-06
+Date: 2026-12-06
 
-相关记录：[ADR-0001](../../.ai/docs/adr/0001-dual-target-text-compilation.md) · [作者速查](../../.ai/docs/ascii-text-plan-authoring.md) · [变更归档与收口](../changes/archive/dual-target-text-architecture/design.md#交付与收口)
+Related: [ADR-0001](../adr/0001-dual-target-text-compilation.md) · [Authoring Guide](../guide/ascii-text-plan-authoring.md) · [Change Archive & Closure](../changes/archive/dual-target-text-architecture/design.md#delivery--closure)
 
 ---
 
-## 1. 架构总览
+## 1. Architecture Overview
 
-Pintora 的 Graphic（SVG / Canvas）与 Text（Unicode / 7-bit ASCII）共享上游 `DiagramIR` 与语义/拓扑模型，但下游完全解耦：
+Pintora's Graphic (SVG / Canvas) and Text (Unicode / 7-bit ASCII) targets share upstream `DiagramIR` and semantic/topology models while keeping downstream layout and rendering fully decoupled:
 
 ```text
 DSL Text
@@ -32,81 +32,81 @@ SvgRenderer / CanvasRenderer         renderTextDiagramPlan(plan, { charset }) ->
                                         └─► AsciiRenderer / mountAsciiText (<pre>)
 ```
 
-- `GraphicsIR` 不再携带任何 `rendererData`；SVG 渲染路径零文本开销，文本渲染路径零 DOM / Canvas 依赖。
-- 8/8 图表（`sequence`, `er`, `component`, `activity`, `mindmap`, `gantt`, `dot`, `class`）全部注册 `textArtist: IDiagramTextArtist`。
+- `GraphicsIR` no longer carries `rendererData`; SVG rendering pays zero text-planning cost, and text rendering has zero DOM / Canvas dependencies.
+- All 8/8 diagrams (`sequence`, `er`, `component`, `activity`, `mindmap`, `gantt`, `dot`, `class`) register `textArtist: IDiagramTextArtist`.
 
 ---
 
-## 2. `@pintora/core` 文本运行时契约
+## 2. `@pintora/core` Text Runtime Contract
 
-### 2.1 入口与 6 级配置优先级
-- 入口：`parseAndDrawText(text, opts?)`、`renderToText(text, opts?)`（`packages/pintora-core/src/index.ts`）。
-- 配置结构：`PintoraConfig.core.textRenderer: { charset: 'unicode' | 'ascii', maxWidth?: number }`，默认 `{ charset: 'unicode' }`。
-- 统一 6 级优先级（Node / CLI / WinterCG / Browser 一致）：
-  1. 显式调用参数 `opts.charset` / `opts.maxWidth`
-  2. 图表内 `@param`（如 `@param textCharset ascii`、`@param textMaxWidth 80`）
-  3. 预处理配置块 `%%{init: ...}%%`（`diagramIR.overrideConfig?.core?.textRenderer`）
-  4. 单次调用 `opts.config?.core?.textRenderer`
-  5. 全局 `configApi.getConfig().core.textRenderer`
-  6. 内置默认 `{ charset: 'unicode' }`
+### 2.1 Entry Points & 6-Level Config Precedence
+- Entry points: `parseAndDrawText(text, opts?)` and `renderToText(text, opts?)` (`packages/pintora-core/src/index.ts`).
+- Config shape: `PintoraConfig.core.textRenderer: { charset: 'unicode' | 'ascii', maxWidth?: number }`, defaulting to `{ charset: 'unicode' }`.
+- Unified 6-level resolution precedence (identical across Node, CLI, WinterCG, and Browser):
+  1. Explicit call options (`opts.charset`, `opts.maxWidth`)
+  2. In-diagram `@param` directives (e.g., `@param textCharset ascii`, `@param textMaxWidth 80`)
+  3. Preprocessor init block `%%{init: ...}%%` (`diagramIR.overrideConfig?.core?.textRenderer`)
+  4. Per-call config override (`opts.config?.core?.textRenderer`)
+  5. Global config (`configApi.getConfig().core.textRenderer`)
+  6. Built-in default (`{ charset: 'unicode' }`)
 
-### 2.2 单一字素簇宽度源
-- `packages/pintora-core/src/util/text-grid-metric.ts` 导出 `splitGraphemes`、`graphemeCellWidth`、`stringCellWidth`。
-- 基于 `Intl.Segmenter(undefined, { granularity: 'grapheme' })`（缺失时降级码位遍历）：组合符/控制符/ZWJ 为 `0`，东亚宽字符/全角/国旗/Emoji 呈现序列为 `2`，其余可打印字符为 `1`。
+### 2.2 Single-Source Grapheme Cell Width
+- `packages/pintora-core/src/util/text-grid-metric.ts` exports `splitGraphemes`, `graphemeCellWidth`, and `stringCellWidth`.
+- Uses `Intl.Segmenter(undefined, { granularity: 'grapheme' })` (with code-point fallback): combining/control/ZWJ clusters = `0`, East Asian Wide/Fullwidth/Regional Indicator flags/Emoji presentation sequences = `2`, all other printable clusters = `1`.
 
-### 2.3 `TextDiagramPlan` v2 与宽字符安全 `TextCanvas`
-- 算子集合（`packages/pintora-core/src/types/graphics.ts`）：`box`（支持 `stroke`、`cornerStyle: 'sharp' | 'round' | 'sloped'`、`opaque`、`dividers`、`layer`）、正交 `line`（`startMarker`、`endMarker`、`stroke`、`layer`）、`fill`、`text`。
-- 确定性分层排序：`bg (0) -> edge (1) -> node (2) -> overlay (3)`，同层保序。
-- 封闭 12 值 `TextEndpointMarker`：`none`、`arrow`、`open-arrow`、`triangle`、`diamond`、`open-diamond`、`cross`、`circle`、`er-one`、`er-zero-one`、`er-many`、`er-zero-many`；后续新图表必须映射到此封闭表，不再往 `@pintora/core` 扩充图表专用标记名。
-- `TextCanvas`（`packages/pintora-core/src/util/text-canvas.ts`）以 `{ kind: 'single' | 'wide-head' | 'wide-tail' }` 维护宽字符配对，覆写任意半格时自动清空配对半格，防止行宽漂移。
+### 2.3 `TextDiagramPlan` v2 & Wide-Character Safe `TextCanvas`
+- Op vocabulary (`packages/pintora-core/src/types/graphics.ts`): `box` (`stroke`, `cornerStyle: 'sharp' | 'round' | 'sloped'`, `opaque`, `dividers`, `layer`), strictly orthogonal `line` (`startMarker`, `endMarker`, `stroke`, `layer`), `fill`, and `text`.
+- Deterministic layer sort: `bg (0) -> edge (1) -> node (2) -> overlay (3)`, preserving emission order within each layer.
+- Closed 12-value `TextEndpointMarker` vocabulary: `none`, `arrow`, `open-arrow`, `triangle`, `diamond`, `open-diamond`, `cross`, `circle`, `er-one`, `er-zero-one`, `er-many`, `er-zero-many`. Future diagram types must map onto this closed set instead of adding diagram-specific marker names to `@pintora/core`.
+- `TextCanvas` (`packages/pintora-core/src/util/text-canvas.ts`) tracks `{ kind: 'single' | 'wide-head' | 'wide-tail' }` cell states and clears the paired half-cell whenever either half of a wide grapheme is overwritten, preventing row-width drift.
 
-### 2.4 `maxWidth` 策略
-- `TextGraphBackend` 与 `SequenceTextArtist` 超宽时执行一次紧凑间距重试；所有图表在内容仍超宽时均**不裁切列**，仅通过 `logger.warn` 记录诊断信息。不自动翻转 `rankdir`。
-
----
-
-## 3. 图表家族管线与不变量
-
-### 3.1 Graph 家族：`GraphScene -> TextGraphBackend`（`class`, `er`, `component`, `dot`）
-实现位于 `packages/pintora-diagrams/src/util/graph-scene/`，严格按 6 阶段纯函数串联：
-
-1. `measureGraphScene`：计算 `box`、`compartments`（列对齐与分隔行）、`group`、`notes` 尺寸，并按总度数（`inDegree + outDegree`）预撑盒。
-2. `solveEnvelopeDagre`：预留 Note 外包络、处理 compound group 代理边与祖先-后代延迟边，运行 Dagre。
-3. `unpackEnvelopes`：从包络解包真实宿主 `GridBox` 与 Note 框，由内向外扩展父 group。
-4. `routeSceneEdges`：按实际落墙分端口；若墙面外宽不足 `2k + 1` 则对称扩宽该面并由内向外重包父 group，强制端口步长 `>= 2` 且不占角；保留 1/2 格端点正交 stub，避让标记与盒边界放置标签。
-5. `compactSceneGaps`：纯空横切片压缩；所有节点/Note、group 头尾、路由顶点 `p.y`、水平段与垂直端点 stub 区间均标为占用，保证压缩不改变盒高、不折叠拐点、不破坏 stub 长度。
-6. `emitTextDiagramPlan`：平移至非负坐标，按 `bg -> edge(线先于标签) -> node -> overlay` 分层输出。
-
-### 3.2 `sequence`：`SequenceSemanticModel` + 纯网格求解器
-- `packages/pintora-diagrams/src/sequence/semantic-model.ts`：`buildSequenceSemanticModel` 纯状态机解析参与者、participantBox、autonumber、8 种信号线、note/divider、嵌套 `loop/alt/opt/par/rect`（含空块/空段保护）与激活栈。
-- `packages/pintora-diagrams/src/sequence/text-artist.ts`：O(N²+M) 水平最长路列约束求解 + 垂直行游标分配 + `maxWidth` 紧凑重试。
-
-### 3.3 `activity` / `mindmap` / `gantt`
-- 各自保留专用零 DOM 规划器（`activity` 块树 + `sloped` 决策框、`mindmap` 双向树、`gantt` 时间轴 + 双字符集 `fill` 任务条/里程碑），全部输出纯 `TextDiagramPlan` v2。
-
-### 3.4 渲染器、Standalone、CLI 与 Harness 接入
-- `@pintora/renderer`：`AsciiRenderer` 与 `mountAsciiText(container, text)` 挂载 `<pre>`；re-export `@pintora/core` 的 `renderTextDiagramPlan`。
-- `@pintora/standalone`：`renderTo({ renderer: 'ascii' })` 直接走 `renderToText` + `mountAsciiText`，绕过 `parseAndDraw`。
-- `@pintora/cli`：支持 `text/plain`（`.txt`）与 `--charset unicode|ascii`，进程内零 DOM 直接调用 `pintoraStandalone.renderToText`。
-- `@pintora/harness`：`renderHarnessAscii` 零 DOM 运行；`checkSvgTextLabelParity` 校验 8/8 图表的 SVG / Unicode / ASCII 标签齐套与双字符集洁净度。
+### 2.4 `maxWidth` Policy
+- `TextGraphBackend` and `SequenceTextArtist` perform one compact-spacing retry when `plan.width > maxWidth`. No diagram ever crops columns; if intrinsic content still exceeds `maxWidth`, it emits the intact plan and logs `logger.warn(...)`. `rankdir` is never flipped automatically.
 
 ---
 
-## 4. 验证入口
+## 3. Diagram Pipelines & Invariants
+
+### 3.1 Graph Family: `GraphScene -> TextGraphBackend` (`class`, `er`, `component`, `dot`)
+Implemented in `packages/pintora-diagrams/src/util/graph-scene/` as a strict 6-stage pure pipeline:
+
+1. `measureGraphScene`: Measures `box`, `compartments` (aligned columns and divider rows), `group`, and `notes`, and pre-sizes boxes using total incident degree (`inDegree + outDegree`).
+2. `solveEnvelopeDagre`: Reserves pre-Dagre Note envelopes, handles compound group ranking proxies and ancestor-descendant deferred edges, and runs Dagre.
+3. `unpackEnvelopes`: Extracts concrete host `GridBox` and Note coordinates from solved envelopes, then expands parent groups bottom-up.
+4. `routeSceneEdges`: Groups endpoints by actual resolved wall; if a wall's outer span is smaller than `2k + 1`, expands that wall symmetrically and re-encloses parent groups bottom-up, guaranteeing distinct non-corner ports with step `>= 2`; preserves dynamic 1/2-cell orthogonal endpoint stubs and places labels without overwriting markers or box walls.
+5. `compactSceneGaps`: Pure empty-slice strip removal; marks all concrete nodes, Notes, group headers/footers, route vertices `p.y`, horizontal segments, and vertical terminal stub spans as occupied so box heights, bends, and stub lengths remain invariant.
+6. `emitTextDiagramPlan`: Shifts coordinates to non-negative integers and emits ops in layers (`bg -> edge (all lines before all edge labels) -> node -> overlay`).
+
+### 3.2 `sequence`: `SequenceSemanticModel` & Pure Grid Solver
+- `packages/pintora-diagrams/src/sequence/semantic-model.ts`: `buildSequenceSemanticModel` pure state machine covering participants, participant boxes, `autonumber`, all 8 signal line types (`Record` exhaustive map), notes, dividers, nested `loop/alt/opt/par/rect` blocks (with empty-block/empty-section guards), and activation stacks.
+- `packages/pintora-diagrams/src/sequence/text-artist.ts`: O(N²+M) longest-path horizontal column constraint solver, sequential vertical row cursor, and `maxWidth` compact retry.
+
+### 3.3 `activity`, `mindmap`, `gantt`
+- Dedicated zero-DOM planners (`activity` block tree with `sloped` decision frames, `mindmap` bidirectional tree, `gantt` timeline with dual-charset `fill` bars and milestones), all emitting pure `TextDiagramPlan` v2 ops.
+
+### 3.4 Renderer, Standalone, CLI & Harness Integration
+- `@pintora/renderer`: `AsciiRenderer` and `mountAsciiText(container, text)` mount `<pre>` elements; re-exports `@pintora/core`'s `renderTextDiagramPlan`.
+- `@pintora/standalone`: `renderTo({ renderer: 'ascii' })` routes directly through `renderToText` + `mountAsciiText`, bypassing `parseAndDraw`.
+- `@pintora/cli`: Supports `text/plain` (`.txt`) and `--charset unicode|ascii` by calling `pintoraStandalone.renderToText` directly in-process without JSDOM or `node-canvas`.
+- `@pintora/harness`: `renderHarnessAscii` runs zero-DOM; `checkSvgTextLabelParity` verifies SVG vs. Unicode vs. ASCII label parity and dual-charset cleanliness across all 8/8 diagrams.
+
+---
+
+## 4. Verification Entry Points
 
 ```bash
-pnpm compile                             # 全仓 11 包编译（含 Record 枚举穷举检查）
-pnpm test                                # 根 Jest 套件（含 8/8 图表 @jest-environment node 零 DOM 单测）
-pnpm --filter @pintora/harness test      # Harness 套件（含 8/8 图表 SVG/Unicode/ASCII 标签齐套）
-pnpm ai:lint                             # .ai/ 与 AGENTS.md 断链检查
+pnpm compile                             # All 11 workspace packages (includes exhaustive Record checks)
+pnpm test                                # Root Jest suite (includes 8/8 @jest-environment node zero-DOM specs)
+pnpm --filter @pintora/harness test      # Harness suite (includes 8/8 SVG/Unicode/ASCII label parity)
+pnpm ai:lint                             # .ai/ and AGENTS.md link integrity check
 ```
 
 ---
 
-## 5. 已知边界与非目标
+## 5. Known Boundaries & Non-Goals
 
-- **非目标**：不重写成熟 SVG `artist.ts`；不在 `TextPlanRenderer` 支持斜线/曲线栅格化；`maxWidth` 超宽时不自动翻转 `rankdir` 或裁切输出。
-- **已知非阻塞边界**（来自 Phase 3–4 CR 记录）：
-  1. `sequence/text-artist.ts` 中嵌套 `activate` 目前绘制在生命线列 `C[idx]`（未按 `activation.level` 偏列，以维持单列 `|` 不出现 `||`）。
-  2. `@pintora/harness` 的 `label-parity.ts` 采用归一化子串匹配，对极短标签（如 `A` 命中 `API`）不够严格；`hasMalformedCorner` 按 `Array.from` 码位索引而非显示列宽，宽字符行可能导致上下列对齐误差。
-  3. `extractExpectedDomainLabels` 暂未将 `class` 的 `namespace` 列入双端齐套校验（SVG 侧当前未绘制 namespace 分组框）。
+- **Non-Goals**: Rewriting mature SVG `artist.ts` implementations; adding diagonal/curved Bresenham rasterization to `TextPlanRenderer`; automatically flipping `rankdir` or cropping columns when `maxWidth` is exceeded.
+- **Known Non-Blocking Boundaries** (recorded from Phase 3–4 CR):
+  1. Nested `activate` spans in `sequence/text-artist.ts` currently render on the lifeline column `C[idx]` rather than offsetting by `activation.level` (preserving single-column `|` without producing `||`).
+  2. `checkSvgTextLabelParity` in `@pintora/harness` uses normalized substring matching (short labels such as `A` can match longer tokens like `API`), and `hasMalformedCorner` indexes rows by `Array.from` code points rather than display columns (wide-character rows can offset vertical alignment checks).
+  3. `extractExpectedDomainLabels` does not yet include `class` `namespace` titles in SVG-vs-Text parity checks because the SVG class artist does not currently render namespace group headers.

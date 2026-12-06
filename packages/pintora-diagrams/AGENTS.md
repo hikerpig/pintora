@@ -24,7 +24,7 @@
 
 ## ASCII / Plain-Text Plans
 
-Each diagram registers a zero-DOM `textArtist` (`src/<type>/text-artist.ts`) emitting `TextDiagramPlan` v2 ops. Follow [`../../.ai/docs/ascii-text-plan-authoring.md`](../../.ai/docs/ascii-text-plan-authoring.md):
+Each diagram registers a zero-DOM `textArtist` (`src/<type>/text-artist.ts`) emitting `TextDiagramPlan` v2 ops. Follow [`../../docs/guide/ascii-text-plan-authoring.md`](../../docs/guide/ascii-text-plan-authoring.md):
 - Graph-family diagrams (`class`, `er`, `component`, `dot`) compile through `src/util/graph-scene/` (`GraphScene` -> `compileGraphSceneToTextPlan`).
 - Use `stringCellWidth` from `@pintora/core` instead of duplicating width helpers.
 
@@ -35,7 +35,7 @@ Each diagram registers a zero-DOM `textArtist` (`src/<type>/text-artist.ts`) emi
 - `config.ts` — default config and `configKey`.
 - `index.ts` — calls `pintora.registerDiagram(name, { parser, artist, configKey })`.
 
-See [`.ai/docs/patterns/diagram-three-piece.md`](../../.ai/docs/patterns/diagram-three-piece.md) for the full pattern.
+See [`docs/patterns/diagram-three-piece.md`](../../docs/patterns/diagram-three-piece.md) for the full pattern.
 
 ## Depends on
 

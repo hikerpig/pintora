@@ -1,15 +1,15 @@
-# 变更索引与归档台账
+# Change Ledger & Archive Index
 
-状态：变更台账唯一索引。
+Status: Single index for active and archived engineering changes.
 
-日期：2026-12-06
+Date: 2026-12-06
 
-## 活动变更（Active）
+## Active Changes
 
-当前无进行中的活动变更。
+No active changes at this time.
 
-## 已归档变更（Archived）
+## Archived Changes
 
-| 变更 | 状态 | 完成日期 | Commit 范围 | 现行长期文档去向 | 历史产物 |
+| Change | Status | Completed | Commit Range | Promoted Living Docs | Archived Artifacts |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `dual-target-text-architecture` | 已完成（4 Phases + CR 通过） | 2026-12-06 | `466b2aa9..9ea6334c`（分支 `feat-renderer-ascii-v3`） | [双目标文本渲染架构与管线](../design/text-rendering.md) · [ADR-0001](../../.ai/docs/adr/0001-dual-target-text-compilation.md) | [design.md](archive/dual-target-text-architecture/design.md) · [text-graph-backend](archive/dual-target-text-architecture/text-graph-backend-pipeline-design.md) · [sequence-semantic](archive/dual-target-text-architecture/sequence-semantic-and-grid-layout-design.md) |
+| `dual-target-text-architecture` | Completed (4 Phases + CR approved) | 2026-12-06 | `466b2aa9..9ea6334c` (branch `feat-renderer-ascii-v3`) | [Dual-Target Text Rendering Architecture & Pipeline](../design/text-rendering.md) · [ADR-0001](../adr/0001-dual-target-text-compilation.md) | [design.md](archive/dual-target-text-architecture/design.md) · [text-graph-backend](archive/dual-target-text-architecture/text-graph-backend-pipeline-design.md) · [sequence-semantic](archive/dual-target-text-architecture/sequence-semantic-and-grid-layout-design.md) |

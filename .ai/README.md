@@ -1,16 +1,17 @@
 # .ai/
 
-Tool-neutral source of truth for in-repo AI agents (Claude Code, Codex, Gemini CLI) and contributors.
+Tool-neutral skill recipes for in-repo AI agents (Claude Code, Codex, Gemini CLI).
+
+All engineering documentation (architecture, living designs, ADRs, glossary, guides, change specs) lives in [`docs/README.md`](../docs/README.md).
 
 ## Contents
 
-- `docs/` — shared knowledge: architecture, patterns, glossary, decisions.
 - `skills/` — imperative task recipes (`<name>/SKILL.md` with frontmatter).
 
 ## Routing
 
-- Start at the root [`AGENTS.md`](../AGENTS.md) for the full map.
-- See [`.ai/docs/README.md`](docs/README.md) for the knowledge index.
+- Start at the root [`AGENTS.md`](../AGENTS.md) for the repo map.
+- See [`docs/README.md`](../docs/README.md) for engineering documentation.
 
 ## Tool integration
 
@@ -19,5 +20,4 @@ Tool-neutral source of truth for in-repo AI agents (Claude Code, Codex, Gemini C
 
 ## Maintenance
 
-- `pnpm ai:lint` validates SKILL.md frontmatter, internal links, and AGENTS.md path references.
-- Keep this directory tool-agnostic. Tool-specific adapters live under `scripts/` or under each tool's native config directory.
+- `pnpm ai:lint` validates SKILL.md frontmatter, `docs/` and `.ai/` relative links, ADR numbering, and `AGENTS.md` references.

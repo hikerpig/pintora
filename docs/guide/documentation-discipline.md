@@ -1,69 +1,69 @@
-# 文档维护纪律
+# Documentation Discipline
 
-状态：现行维护规则。
+Status: Active maintenance rules.
 
-日期：2026-12-06
+Date: 2026-12-06
 
-## 入口与单一权威
+## Entry Point & Single Source of Truth
 
-[docs/README.md](../README.md) 是工程文档唯一索引。
+[docs/README.md](../README.md) is the single index for engineering documentation.
 
-- **同一主题只有一处现行权威正文**：现行工程合同、架构不变量与验证入口维护在 `docs/design/<topic>.md`；`.ai/docs/` 只保留面向 Agent 的精简导航、速查约束与 Skill，通过链接引用 `docs/design/`，不复制长篇合同。
-- **执行产物与现行设计分离**：进行中的变更方案放在 `docs/changes/<slug>/`，不在 `docs/design/` 中写 Phase 进度或临时计划；变更收口后再将定型内容升格（Promote）到 `docs/design/<topic>.md`，并将原执行产物归档到 `docs/changes/archive/<slug>/`。
-- **文档头标明状态与日期**：修订日期不代表重新执行过验证；历史取证保留原日期、范围和命令。
-- **不静默偏离**：实施中若发现代码需要偏离已确认的 `spec.md` / `design.md`，先同步修订文档再继续实施，或在收口时如实记录偏差与非目标。
+- **One authoritative body per topic**: Current engineering contracts, invariants, and verification entry points live in `docs/design/<topic>.md`. All engineering docs (architecture, patterns, glossary, guides, ADRs, living designs, and change specs) live under `docs/`; `.ai/skills/` holds only imperative agent skill recipes.
+- **Separate execution artifacts from living designs**: In-flight specs and plans live in `docs/changes/<slug>/`; never put phase checklists or temporary progress logs in `docs/design/`. Once a change closes, promote settled contracts into `docs/design/<topic>.md` and archive the change folder under `docs/changes/archive/<slug>/`.
+- **State status and date in headers**: Updating a document's revision date does not imply verification was re-run. Keep original dates, commands, and scope on historical evidence.
+- **No silent divergence**: If implementation requires deviating from an approved `spec.md` or `design.md`, update the spec first or record the deviation and non-goals explicitly at closure.
 
 ---
 
-## Pintora 事实边界与验证陈述
+## Pintora Evidence & Verification Boundaries
 
-写设计、收口记录或 CR 汇报时，严格区分不同类别的验证证据，未执行写「未执行」：
+When writing designs, closure records, or review reports, keep verification categories separate and explicitly mark anything not run as "not executed":
 
-| 类别 | 必须说明 | 不得混同 |
+| Category | Must state | Do not conflate |
 | :--- | :--- | :--- |
-| 构建编译 | `pnpm compile` 覆盖的包数量与结果 | 仅单包 `tsc` 通过 ≠ 全仓构建通过 |
-| 零 DOM 文本测试 | `@jest-environment node` 用例数与覆盖的图表类型 | jsdom 环境下跑通 ≠ 真正零 DOM 可运行 |
-| SVG 回归快照 | 是否改动快照文件、diff 性质（例如仅清理废弃字段 vs SVG Mark 变化） | 未人工核对 diff 就 `--updateSnapshot` |
-| `@pintora/harness` 齐套 | 覆盖的图表集合、`unicode` / `ascii` 双字符集与已知检测边界 | 有限样例通过 ≠ 对任意输入证明无反例 |
-| 文档与导航校验 | `pnpm ai:lint` 结果 | 文档改写 ≠ 链接已校验 |
+| Build / Compilation | `pnpm compile` package count and result | Single-package `tsc` pass ≠ full workspace build |
+| Zero-DOM Text Tests | `@jest-environment node` test counts and covered diagram types | Passing under jsdom ≠ true zero-DOM execution |
+| SVG Regression Snapshots | Whether snapshots changed and diff nature (e.g., removed deprecated field vs. Mark tree changes) | Blind `--updateSnapshot` without human diff review |
+| `@pintora/harness` Parity | Covered diagram set, `unicode` / `ascii` dual-charset results, and known detection limits | Sample suite passing ≠ formal proof over arbitrary inputs |
+| Docs & Link Integrity | `pnpm ai:lint` result | Editing markdown ≠ verified links |
 
 ---
 
-## 何时使用 `docs/changes/<slug>/`
+## When to Use `docs/changes/<slug>/`
 
-- **免走 `changes/`（直接原地更新）**：修 bug、补单测、文档纠错或微调，且不改变跨包接口、公开配置或核心架构不变量时，直接更新受影响的 `docs/design/<topic>.md`。
-- **走 `docs/changes/<slug>/`**：涉及新图表类型、跨包契约变更、新渲染目标、核心管线重构或分 Phase 执行时，按复杂度分流：
-  - **简单变更**：`spec.md`（合并背景、目标、非目标、契约与 `S-1...` 验收项）+ `plan.md`（分步实施与验证命令）。
-  - **复杂变更**：`spec.md` + 候选 `design.md`（技术方案、不变量与取舍，可附子专题文档）+ `plan.md`。
-- 目录名使用主题 `<slug>`（小写连字符，不带日期和阶段号），同步在 [docs/changes/README.md](../changes/README.md) 登记状态、分支、未决项与长期文档去向。
-- `plan.md` 是待执行的方法与验证入口，不写逐条聊天流水账；执行记录留在 commit、PR 与最终的「交付与收口」节。
-
----
-
-## 重大架构决策（ADR）
-
-沿用 [`.ai/docs/adr/NNNN-<topic>.md`](../../.ai/docs/adr/README.md) 顺序编号。仅当存在重大取舍、需要长期追溯「为什么选 A 不选 B」以及演进代价时新建 ADR；被替代的 ADR 保留原文并在文首注明取代它的后续记录。
+- **Skip `docs/changes/` (update in place)**: Bug fixes, test additions, or doc corrections that do not change cross-package contracts, public config, or core invariants. Update the relevant `docs/design/<topic>.md` directly.
+- **Use `docs/changes/<slug>/`**: New diagram types, cross-package contract changes, new render targets, core pipeline refactors, or multi-phase initiatives. Scale artifacts to complexity:
+  - **Simple change**: `spec.md` (background, goals, non-goals, contract, `S-1..Sn` acceptance items) + `plan.md` (ordered implementation steps and verification commands).
+  - **Complex change**: `spec.md` + candidate `design.md` (technical design, invariants, trade-offs, optional companion sub-specs) + `plan.md`.
+- Name folders by lowercase kebab-case `<slug>` (no dates or phase numbers) and register status, branch, open items, and long-term doc targets in [docs/changes/README.md](../changes/README.md).
+- `plan.md` is an executable method and verification guide, not a chat log; keep execution details in commits, PRs, and the final `## Delivery & Closure` section.
 
 ---
 
-## 收口、升格与归档流程
+## Architecture Decision Records (ADRs)
 
-每个 `docs/changes/<slug>/` 结束时按以下顺序收尾：
-
-1. **核对验收证据**：跑完 `pnpm compile`、`pnpm test`、`pnpm --filter @pintora/harness test`（若涉及）、`pnpm ai:lint`，核对快照 diff。
-2. **升格最终设计（Promote）**：将定型的架构、类型契约、不变量、配置优先级与已知边界提炼/合入 `docs/design/<topic>.md`（不整份复制执行流水账）。
-3. **同步 Agent 导航**：按需更新 `.ai/docs/`、`AGENTS.md`、包级 `AGENTS.md` 与相关 Skill。
-4. **写收口并归档**：在变更主文档（`plan.md` 或 `design.md`）末尾追加 `## 交付与收口`（记录 commit 范围、验证命令与结果、CR 留下的非阻塞遗留项、现行长期文档链接），将目录移入 `docs/changes/archive/<slug>/`。
-5. **更新索引**：更新 `docs/changes/README.md` 与 `docs/README.md`，将已被取代的旧文档移入 `docs/archive/`。
+Continue the sequential numbering in [`docs/adr/NNNN-<topic>.md`](../adr/README.md). Create an ADR only for major architectural trade-offs whose rationale and costs need long-term chronological traceability. Keep superseded ADRs intact and link to the superseding record at the top.
 
 ---
 
-## 评审关口清单
+## Closure, Promotion & Archival
 
-合并或归档前逐项核对：
+When closing a `docs/changes/<slug>/` change:
 
-- [ ] `docs/README.md` 与 `docs/changes/README.md` 登记完整，相对链接有效，无重复权威正文。
-- [ ] 状态、日期、确认范围和已知非阻塞遗留项诚实记录，未把未实现或未验证内容写成已证明。
-- [ ] SVG 快照变更经过人工 diff 审阅；零 DOM 能力有 `@jest-environment node` 实测证据。
-- [ ] 被取代的旧设计已移入 `docs/archive/` 或 `docs/changes/archive/` 并标明取代去向。
-- [ ] `pnpm compile`、`pnpm test`、`pnpm ai:lint` 通过。
+1. **Verify evidence**: Run `pnpm compile`, `pnpm test`, `pnpm --filter @pintora/harness test` (when applicable), and `pnpm ai:lint`, and review all snapshot diffs manually.
+2. **Promote living design**: Distill settled architecture, type contracts, invariants, config precedence, and known boundaries into `docs/design/<topic>.md` (do not copy phase logs verbatim).
+3. **Sync navigation**: Update `docs/README.md`, root `AGENTS.md`, package `AGENTS.md`, and affected skills under `.ai/skills/` as needed.
+4. **Record closure & archive**: Append `## Delivery & Closure` to the change's main document (`plan.md` or `design.md`) with completion date, commit range, verification results, known non-blocking follow-ups, and links to promoted living docs; move the folder to `docs/changes/archive/<slug>/`.
+5. **Update indexes**: Update `docs/changes/README.md` and `docs/README.md`, and move any fully superseded standalone docs to `docs/archive/`.
+
+---
+
+## Review Gate Checklist
+
+Check before merging or archiving:
+
+- [ ] `docs/README.md` and `docs/changes/README.md` are up to date, relative links resolve, and there is no duplicated authoritative prose.
+- [ ] Status, date, verified scope, and known non-blocking follow-ups are stated honestly; unverified items are not claimed as proven.
+- [ ] Snapshot diffs were reviewed manually; zero-DOM claims are backed by `@jest-environment node` tests.
+- [ ] Superseded designs are moved to `docs/archive/` or `docs/changes/archive/` with explicit superseding links.
+- [ ] `pnpm compile`, `pnpm test`, and `pnpm ai:lint` pass.

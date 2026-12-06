@@ -40,6 +40,6 @@ SVG / Canvas / PNG
 
 ## See Also
 
-- [ASCII / Plain-Text Plan Authoring](../ascii-text-plan-authoring.md)
+- [ASCII / Plain-Text Plan Authoring](../guide/ascii-text-plan-authoring.md)
 - [Three-piece diagram pattern](../patterns/diagram-three-piece.md)
 - [Glossary](../glossary.md)
