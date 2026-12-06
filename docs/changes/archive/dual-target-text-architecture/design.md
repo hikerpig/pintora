@@ -1,11 +1,12 @@
 # Dual-Target Text Architecture & Shared GraphScene Design
 
 Date: 2026-12-05
-Related ADR: [ADR-0001](../../../.ai/docs/adr/0001-dual-target-text-compilation.md)
-Glossary: [`.ai/docs/glossary.md`](../../../.ai/docs/glossary.md)
+Status: Archived (2026-12-06) — Superseded by living design [docs/design/text-rendering.md](../../../design/text-rendering.md)
+Related ADR: [ADR-0001](../../../../.ai/docs/adr/0001-dual-target-text-compilation.md)
+Glossary: [`.ai/docs/glossary.md`](../../../../.ai/docs/glossary.md)
 Companion Sub-Specs:
-- [`TextGraphBackend` Detailed Pipeline & Geometric Invariants](2026-12-05-text-graph-backend-pipeline-design.md)
-- [`SequenceSemanticModel` & Pure Grid Layout Design](2026-12-05-sequence-semantic-and-grid-layout-design.md)
+- [`TextGraphBackend` Detailed Pipeline & Geometric Invariants](text-graph-backend-pipeline-design.md)
+- [`SequenceSemanticModel` & Pure Grid Layout Design](sequence-semantic-and-grid-layout-design.md)
 
 ## 1. Goal
 
@@ -446,12 +447,12 @@ To guarantee `pnpm compile && pnpm test` passes at the end of **every** phase wi
 - Wire `'text/plain'` (`.txt`) and `--charset` into `@pintora/cli`.
 
 ### Phase 2: `GraphScene` + `TextGraphBackend` & All 4 Graph Diagrams (`class`, `component`, `er`, `dot`)
-- Implement `packages/pintora-diagrams/src/util/graph-scene/` per [`2026-12-05-text-graph-backend-pipeline-design.md`](2026-12-05-text-graph-backend-pipeline-design.md) (6-stage pipeline, Note envelopes, compound group proxies, dynamic 1/2-cell stubs, Pinned Rows compactor).
+- Implement `packages/pintora-diagrams/src/util/graph-scene/` per [`text-graph-backend-pipeline-design.md`](text-graph-backend-pipeline-design.md) (6-stage pipeline, Note envelopes, compound group proxies, dynamic 1/2-cell stubs, Pinned Rows compactor).
 - Migrate `class`, `component`, and `er` to register `textArtist` backed by `GraphScene -> TextGraphBackend` and stop computing `rendererData.ascii` in their `artist.draw()`.
 - Implement `dot` `TextArtist` (`dot/text-artist.ts` + shared `StyleContexts`) on `GraphScene -> TextGraphBackend`.
 
 ### Phase 3: Non-Graph `TextArtist`s (`sequence`, `activity`, `mindmap`, `gantt`) & Legacy Cleanup
-- Implement `buildSequenceSemanticModel` and pure cell-grid `SequenceTextArtist` per [`2026-12-05-sequence-semantic-and-grid-layout-design.md`](2026-12-05-sequence-semantic-and-grid-layout-design.md); delete `snapshot-plan.ts`, `metrics.ts`, and `layout-result.ts`.
+- Implement `buildSequenceSemanticModel` and pure cell-grid `SequenceTextArtist` per [`sequence-semantic-and-grid-layout-design.md`](sequence-semantic-and-grid-layout-design.md); delete `snapshot-plan.ts`, `metrics.ts`, and `layout-result.ts`.
 - Migrate `activity` (`cornerStyle: 'sloped'`), `mindmap`, and `gantt` to `IDiagramTextArtist` + pure `TextDiagramPlan` v2 ops.
 - Route `standalone.renderTo({ renderer: 'ascii' })` through `parseAndDrawText`, update `AsciiRenderer`, **delete the temporary v1 op bridge and `GraphicsIR.rendererData`**, and clean up `delete ir.rendererData` in artist specs and snapshots.
 
@@ -459,3 +460,27 @@ To guarantee `pnpm compile && pnpm test` passes at the end of **every** phase wi
 - Update `@pintora/harness` to run zero-DOM `renderToText`, add model-driven SVG-vs-Text label parity + `ascii` charset checks.
 - Update `.ai/docs/ascii-text-plan-authoring.md`, `.ai/docs/architecture/overview.md`, `.ai/skills/add-new-diagram/SKILL.md`, and remove the stale `usecase` entry from `AGENTS.md` and `packages/pintora-diagrams/AGENTS.md`.
 - Run `pnpm compile`, `pnpm test`, and `pnpm ai:lint`.
+
+---
+
+## 交付与收口
+
+- **完成日期**：2026-12-06
+- **分支与 Commits**：`feat-renderer-ascii-v3`
+  - `466b2aa9` Phase 1 & 2（`@pintora/core` 文本运行时、CLI `.txt`、`GraphScene -> TextGraphBackend`、`class`/`er`/`component`/`dot` `TextArtist`）
+  - `357cb68a` Phase 3（`SequenceSemanticModel` + `SequenceTextArtist`、`activity`/`mindmap`/`gantt` v2 迁移、`standalone`/`AsciiRenderer` 切换、彻底删除 v1 桥接与 `GraphicsIR.rendererData`）
+  - `9ea6334c` Phase 4（`@pintora/harness` 零 DOM `renderHarnessAscii`、8/8 图表 `checkSvgTextLabelParity`、`.ai/docs` 与 `AGENTS.md` 同步）
+- **现行长期文档去向**：
+  - 最终工程合同：[docs/design/text-rendering.md](../../../design/text-rendering.md)
+  - 重大架构决策：[ADR-0001](../../../../.ai/docs/adr/0001-dual-target-text-compilation.md)
+  - Agent 写作速查：[`.ai/docs/ascii-text-plan-authoring.md`](../../../../.ai/docs/ascii-text-plan-authoring.md)
+- **验证证据**：
+  - `pnpm compile`：11/11 包编译通过。
+  - `pnpm test`：53/53 suites、329/329 tests、26/26 snapshots 通过（含全部 8/8 图表 `@jest-environment node` 零 DOM 单测；`er`/`sequence`/`gantt` 快照仅删去废弃 `rendererData`，0 行 SVG Mark 变更）。
+  - `pnpm --filter @pintora/harness test`：26/26 suites、134/134 tests 通过（含 8/8 图表 SVG/Unicode/ASCII 标签齐套）。
+  - `pnpm ai:lint`：`ai-lint: ok`。
+  - 跨 Agent CR：`omp` 逐阶段复核通过（Phase 1–2 / Phase 3 / Phase 4）。
+- **已知非阻塞遗留项**（已同步至 [docs/design/text-rendering.md#5-已知边界与非目标](../../../design/text-rendering.md#5-已知边界与非目标)）：
+  1. `sequence/text-artist.ts` 嵌套 `activate` 未按 `activation.level` 偏列。
+  2. `@pintora/harness` `label-parity.ts` 子串包含对极短标签不够严格，且 `hasMalformedCorner` 按码位而非显示列宽索引。
+  3. `extractExpectedDomainLabels` 暂未将 `class` 的 `namespace` 列入双端齐套校验。

@@ -7,6 +7,8 @@ Pintora is a TypeScript text-to-diagram library for browser and Node. The repo i
 | Task                                               | Go to                                                                            |
 | -------------------------------------------------- | -------------------------------------------------------------------------------- |
 | Edit code inside a package                         | `packages/<pkg>/AGENTS.md`                                                       |
+| Engineering designs, active specs, change archives | [`docs/README.md`](docs/README.md)                                               |
+| Documentation & spec-to-design workflow            | [`.ai/skills/change-delivery/SKILL.md`](.ai/skills/change-delivery/SKILL.md)     |
 | Add a new diagram type (parser + artist + config)  | [`.ai/skills/add-new-diagram/SKILL.md`](.ai/skills/add-new-diagram/SKILL.md)     |
 | Author ASCII `TextDiagramPlan` output              | [`.ai/docs/ascii-text-plan-authoring.md`](.ai/docs/ascii-text-plan-authoring.md) |
 | Cross-package architecture, data flow, terminology | [`.ai/docs/README.md`](.ai/docs/README.md)                                       |

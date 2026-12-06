@@ -1,7 +1,7 @@
 # `SequenceSemanticModel` & Pure Grid Layout Design
 
 Date: 2026-12-05
-Parent Spec: [Dual-Target Text Architecture & Shared GraphScene Design](2026-12-05-dual-target-text-architecture-design.md)
+Parent Spec: [Dual-Target Text Architecture & Shared GraphScene Design](design.md)
 
 ## 1. Purpose
 

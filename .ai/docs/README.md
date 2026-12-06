@@ -6,6 +6,7 @@ Tool-neutral internal knowledge. Linked from root [`AGENTS.md`](../../AGENTS.md)
 
 | Topic                         | Doc                                                                |
 | ----------------------------- | ------------------------------------------------------------------ |
+| Engineering docs & living designs | [`docs/README.md`](../../docs/README.md)                       |
 | System overview and data flow | [architecture/overview.md](architecture/overview.md)               |
 | ASCII text plan authoring     | [ascii-text-plan-authoring.md](ascii-text-plan-authoring.md)       |
 | Diagram three-piece pattern   | [patterns/diagram-three-piece.md](patterns/diagram-three-piece.md) |
