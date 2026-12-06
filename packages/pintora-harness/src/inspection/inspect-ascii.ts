@@ -1,22 +1,27 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import type { TextDiagramPlan } from '@pintora/core'
+import type { TextCharset, TextDiagramPlan } from '@pintora/core'
 import { HarnessStatus } from '../contracts/harness'
 import { buildAsciiMetrics } from './ascii-metrics'
-import { runAsciiRules, runErAsciiRules } from './rules/ascii-rules'
+import { inspectPlanInvariants, runAsciiRules, runErAsciiRules } from './rules/ascii-rules'
 
 export async function runHarnessInspectAscii(opts: {
   textFile?: string
   planFile?: string
   caseId?: string
+  charset?: TextCharset
   outDir: string
 }) {
   const textFile = opts.textFile ?? path.join(opts.outDir, 'render.txt')
   const planFile = opts.planFile ?? path.join(opts.outDir, 'plan.json')
+  const charset: TextCharset = opts.charset ?? 'unicode'
   const text = fs.readFileSync(textFile, 'utf8')
   const plan = fs.existsSync(planFile) ? readPlan(planFile) : null
-  const metrics = buildAsciiMetrics(text, plan)
+  const metrics = buildAsciiMetrics(text, plan, { charset })
   const findings = runAsciiRules(metrics)
+  if (plan) {
+    findings.push(...inspectPlanInvariants(text, plan, charset))
+  }
   if (opts.caseId?.startsWith('er.')) {
     findings.push(...runErAsciiRules({ text }))
   }

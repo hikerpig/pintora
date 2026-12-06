@@ -1,6 +1,6 @@
 export type HarnessStatus = 'ok' | 'suspicious' | 'fail'
 
-export type HarnessDiagramType = 'er' | 'sequence'
+export type HarnessDiagramType = 'er' | 'sequence' | 'class' | 'component' | 'dot' | 'activity' | 'mindmap' | 'gantt'
 
 export type HarnessCase = {
   id: string

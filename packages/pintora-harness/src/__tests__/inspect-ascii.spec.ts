@@ -1,7 +1,9 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { renderTextDiagramPlan } from '@pintora/core'
 import { runHarnessInspectAscii } from '../inspection/inspect-ascii'
+import { inspectPlanInvariants } from '../inspection/rules/ascii-rules'
 
 describe('runHarnessInspectAscii', () => {
   it('writes ascii metrics and findings for a healthy text plan', async () => {
@@ -373,5 +375,105 @@ describe('runHarnessInspectAscii', () => {
 
     expect(result.findingCount).toBeGreaterThan(0)
     expect(findings.some((finding: any) => finding.id === 'er-raw-relationship-legend')).toBe(true)
+  })
+
+  it('validates round and sloped boxes without ascii-box-corner-mismatch false positives', async () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pintora-harness-round-sloped-'))
+    const plan = {
+      width: 20,
+      height: 5,
+      ops: [
+        { type: 'box' as const, x: 0, y: 0, width: 8, height: 3, cornerStyle: 'round' as const, opaque: true },
+        { type: 'box' as const, x: 10, y: 0, width: 8, height: 3, cornerStyle: 'sloped' as const, opaque: true },
+      ],
+    }
+    const text = renderTextDiagramPlan(plan, { charset: 'unicode' })
+    fs.writeFileSync(path.join(outDir, 'render.txt'), text)
+    fs.writeFileSync(path.join(outDir, 'plan.json'), JSON.stringify(plan))
+
+    const result = await runHarnessInspectAscii({ outDir })
+    const findings = JSON.parse(fs.readFileSync(path.join(outDir, 'ascii-findings.json'), 'utf8'))
+
+    expect(result.status).toBe('ok')
+    expect(findings).toEqual([])
+  })
+
+  it('emits pinpoint cell, crop, and ownerHint for plan-box-overlap, plan-edge-pierces-box, plan-marker-clobbered, and ascii-charset-leak', () => {
+    const overlapPlan = {
+      width: 12,
+      height: 6,
+      ops: [
+        { type: 'box' as const, x: 0, y: 0, width: 6, height: 4, opaque: true },
+        { type: 'box' as const, x: 3, y: 2, width: 6, height: 4, opaque: true },
+      ],
+    }
+    const overlapFindings = inspectPlanInvariants(renderTextDiagramPlan(overlapPlan), overlapPlan, 'unicode')
+    expect(overlapFindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'plan-box-overlap',
+          severity: 'error',
+          cell: { x: 3, y: 2 },
+          ownerHint: 'graph-scene/layout',
+          crop: expect.any(Array),
+        }),
+      ]),
+    )
+
+    const piercePlan = {
+      width: 12,
+      height: 7,
+      ops: [
+        { type: 'box' as const, x: 2, y: 2, width: 7, height: 3, opaque: true, layer: 'node' as const },
+        { type: 'line' as const, from: { x: 5, y: 0 }, to: { x: 5, y: 6 }, layer: 'edge' as const },
+      ],
+    }
+    const pierceFindings = inspectPlanInvariants(renderTextDiagramPlan(piercePlan), piercePlan, 'unicode')
+    expect(pierceFindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'plan-edge-pierces-box',
+          severity: 'error',
+          cell: { x: 5, y: 3 },
+          ownerHint: 'graph-scene/routing',
+          crop: expect.any(Array),
+        }),
+      ]),
+    )
+
+    const clobberedPlan = {
+      width: 10,
+      height: 3,
+      ops: [
+        { type: 'line' as const, from: { x: 0, y: 1 }, to: { x: 5, y: 1 }, endMarker: 'arrow' as const },
+        { type: 'text' as const, x: 5, y: 1, text: 'X', layer: 'overlay' as const },
+      ],
+    }
+    const clobberedFindings = inspectPlanInvariants(renderTextDiagramPlan(clobberedPlan), clobberedPlan, 'unicode')
+    expect(clobberedFindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'plan-marker-clobbered',
+          severity: 'error',
+          cell: { x: 5, y: 1 },
+          ownerHint: 'graph-scene/routing',
+          crop: expect.any(Array),
+        }),
+      ]),
+    )
+
+    const leakPlan = { width: 5, height: 1, ops: [] }
+    const leakFindings = inspectPlanInvariants('AB─CD', leakPlan, 'ascii')
+    expect(leakFindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'ascii-charset-leak',
+          severity: 'error',
+          cell: { x: 2, y: 0 },
+          ownerHint: 'diagram-text-artist',
+          crop: expect.any(Array),
+        }),
+      ]),
+    )
   })
 })

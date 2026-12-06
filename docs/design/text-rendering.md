@@ -58,10 +58,10 @@ SvgRenderer / CanvasRenderer         renderTextDiagramPlan(plan, { charset }) ->
 - Op vocabulary (`packages/pintora-core/src/types/graphics.ts`): `box` (`stroke`, `cornerStyle: 'sharp' | 'round' | 'sloped'`, `opaque`, `dividers`, `layer`), strictly orthogonal `line` (`startMarker`, `endMarker`, `stroke`, `layer`), `fill`, and `text`.
 - Deterministic layer sort: `bg (0) -> edge (1) -> node (2) -> overlay (3)`, preserving emission order within each layer.
 - Closed 12-value `TextEndpointMarker` vocabulary: `none`, `arrow`, `open-arrow`, `triangle`, `diamond`, `open-diamond`, `cross`, `circle`, `er-one`, `er-zero-one`, `er-many`, `er-zero-many`. Future diagram types must map onto this closed set instead of adding diagram-specific marker names to `@pintora/core`.
-- `TextCanvas` (`packages/pintora-core/src/util/text-canvas.ts`) tracks `{ kind: 'single' | 'wide-head' | 'wide-tail' }` cell states and clears the paired half-cell whenever either half of a wide grapheme is overwritten, preventing row-width drift.
+- `TextCanvas` (`packages/pintora-core/src/util/text-canvas.ts`) tracks `{ kind: 'single' | 'wide-head' | 'wide-tail' }` cell states, clears the paired half-cell whenever either half of a wide grapheme is overwritten, and preserves `'solid'` stroke over `'dashed'` when collinear line segments merge.
 
 ### 2.4 `maxWidth` Policy
-- `TextGraphBackend` and `SequenceTextArtist` perform one compact-spacing retry when `plan.width > maxWidth`. No diagram ever crops columns; if intrinsic content still exceeds `maxWidth`, it emits the intact plan and logs `logger.warn(...)`. `rankdir` is never flipped automatically.
+- `TextGraphBackend` and `SequenceTextArtist` perform one compact-spacing retry when `plan.width > maxWidth`. No diagram ever crops columns; if intrinsic content still exceeds `maxWidth`, `parseAndDrawText` emits a single centralized `logger.warn(...)` diagnostic. `rankdir` is never flipped automatically.
 
 ---
 
@@ -73,7 +73,7 @@ Implemented in `packages/pintora-diagrams/src/util/graph-scene/` as a strict 6-s
 1. `measureGraphScene`: Measures `box`, `compartments` (aligned columns and divider rows), `group`, and `notes`, and pre-sizes boxes using total incident degree (`inDegree + outDegree`).
 2. `solveEnvelopeDagre`: Reserves pre-Dagre Note envelopes, handles compound group ranking proxies and ancestor-descendant deferred edges, and runs Dagre.
 3. `unpackEnvelopes`: Extracts concrete host `GridBox` and Note coordinates from solved envelopes, then expands parent groups bottom-up.
-4. `routeSceneEdges`: Groups endpoints by actual resolved wall; if a wall's outer span is smaller than `2k + 1`, expands that wall symmetrically and re-encloses parent groups bottom-up, guaranteeing distinct non-corner ports with step `>= 2`; preserves dynamic 1/2-cell orthogonal endpoint stubs and places labels without overwriting markers or box walls.
+4. `routeSceneEdges`: Groups endpoints by actual resolved wall; if a wall's outer span is smaller than `2k + 1`, expands that wall symmetrically and re-encloses parent groups bottom-up (including attached child Notes), guaranteeing distinct non-corner ports with step `>= 2`; preserves dynamic 1/2-cell orthogonal endpoint stubs; detours multi-rank edges around intermediate obstacle boxes via Dagre interior waypoints or deterministic side-channel bypass; and places labels without overwriting markers or box walls.
 5. `compactSceneGaps`: Pure empty-slice strip removal; marks all concrete nodes, Notes, group headers/footers, route vertices `p.y`, horizontal segments, and vertical terminal stub spans as occupied so box heights, bends, and stub lengths remain invariant.
 6. `emitTextDiagramPlan`: Shifts coordinates to non-negative integers and emits ops in layers (`bg -> edge (all lines before all edge labels) -> node -> overlay`).
 
@@ -86,19 +86,20 @@ Implemented in `packages/pintora-diagrams/src/util/graph-scene/` as a strict 6-s
 
 ### 3.4 Renderer, Standalone, CLI & Harness Integration
 - `@pintora/renderer`: `AsciiRenderer` and `mountAsciiText(container, text)` mount `<pre>` elements; re-exports `@pintora/core`'s `renderTextDiagramPlan`.
-- `@pintora/standalone`: `renderTo({ renderer: 'ascii' })` routes directly through `renderToText` + `mountAsciiText`, bypassing `parseAndDraw`.
+- `@pintora/standalone`: `renderTo` resolves `options.renderer || core.defaultRenderer` and routes `'ascii'` directly through `renderToText` + `mountAsciiText`, bypassing `parseAndDraw`.
 - `@pintora/cli`: Supports `text/plain` (`.txt`) and `--charset unicode|ascii` by calling `pintoraStandalone.renderToText` directly in-process without JSDOM or `node-canvas`.
-- `@pintora/harness`: `renderHarnessAscii` runs zero-DOM; `checkSvgTextLabelParity` verifies SVG vs. Unicode vs. ASCII label parity and dual-charset cleanliness across all 8/8 diagrams.
+- `@pintora/harness`: Provides a 3-tier validation loop — zero-DOM `check-text` (Plan v2 geometric invariants with pinpoint `(x, y)` + 7×5 `crop` diagnostics across 15 cases / 8 diagram types), `run-case --target both` (SVG + Text + boundary-aware `checkSvgTextLabelParity`), and serverless `side-by-side-pack` (`comparison.html`).
 
 ---
 
 ## 4. Verification Entry Points
 
 ```bash
-pnpm compile                             # All 11 workspace packages (includes exhaustive Record checks)
-pnpm test                                # Root Jest suite (includes 8/8 @jest-environment node zero-DOM specs)
-pnpm --filter @pintora/harness test      # Harness suite (includes 8/8 SVG/Unicode/ASCII label parity)
-pnpm ai:lint                             # .ai/ and AGENTS.md link integrity check
+pnpm compile                                                      # All 11 workspace packages (exhaustive Record checks)
+pnpm test                                                         # Root Jest suite (includes 8/8 @jest-environment node specs)
+pnpm --filter @pintora/harness test                               # Harness unit & integration suite (28 suites)
+node packages/pintora-harness/lib/cli.js check-text --suite all   # Fast zero-DOM Plan v2 invariant gate (15 cases, 8/8 diagrams)
+pnpm ai:lint                                                      # .ai/, docs/, and AGENTS.md link integrity check
 ```
 
 ---
@@ -106,7 +107,6 @@ pnpm ai:lint                             # .ai/ and AGENTS.md link integrity che
 ## 5. Known Boundaries & Non-Goals
 
 - **Non-Goals**: Rewriting mature SVG `artist.ts` implementations; adding diagonal/curved Bresenham rasterization to `TextPlanRenderer`; automatically flipping `rankdir` or cropping columns when `maxWidth` is exceeded.
-- **Known Non-Blocking Boundaries** (recorded from Phase 3–4 CR):
-  1. Nested `activate` spans in `sequence/text-artist.ts` currently render on the lifeline column `C[idx]` rather than offsetting by `activation.level` (preserving single-column `|` without producing `||`).
-  2. `checkSvgTextLabelParity` in `@pintora/harness` uses normalized substring matching (short labels such as `A` can match longer tokens like `API`), and `hasMalformedCorner` indexes rows by `Array.from` code points rather than display columns (wide-character rows can offset vertical alignment checks).
-  3. `extractExpectedDomainLabels` does not yet include `class` `namespace` titles in SVG-vs-Text parity checks because the SVG class artist does not currently render namespace group headers.
+- **Known Non-Blocking Boundaries**:
+  1. Nested `activate` spans in `sequence/text-artist.ts` intentionally render on the lifeline column `C[idx]` rather than offsetting by `activation.level` (preserving single-column `|` without producing `||`).
+  2. `extractExpectedDomainLabels` does not include `class` `namespace` titles in SVG-vs-Text parity checks because the SVG class artist does not currently render namespace group headers.

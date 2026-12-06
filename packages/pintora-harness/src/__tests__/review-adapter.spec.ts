@@ -5,6 +5,10 @@ describe('resolveHarnessReviewAdapter', () => {
     expect(resolveHarnessReviewAdapter('manual-review-pack').name).toBe('manual-review-pack')
   })
 
+  it('resolves the built-in side-by-side-pack adapter', () => {
+    expect(resolveHarnessReviewAdapter('side-by-side-pack').name).toBe('side-by-side-pack')
+  })
+
   it('resolves the built-in noop adapter', () => {
     expect(resolveHarnessReviewAdapter('noop').name).toBe('noop')
   })

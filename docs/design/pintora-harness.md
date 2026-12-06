@@ -40,12 +40,12 @@ The harness is composed of four logical layers. Each layer has a single
 responsibility and writes stable artifact filenames so later layers and external
 agents can resume from disk.
 
-| Layer            | Responsibility                                                  |
-| ---------------- | --------------------------------------------------------------- |
-| Render adapters  | render an input into normalized outputs (currently `svg` only). |
-| Inspectors       | compute objective structural checks; no subjective judgment.    |
-| Capture          | take browser evidence when structural signals are suspicious.   |
-| Report assembly  | combine artifacts into machine-readable summaries and reviews.  |
+| Layer            | Responsibility                                                                 |
+| ---------------- | ------------------------------------------------------------------------------ |
+| Render adapters  | render an input into normalized outputs (`svg` and zero-DOM `unicode`/`ascii`).|
+| Inspectors       | compute objective SVG & Plan v2 geometric checks + pinpoint `(x, y)` crops.    |
+| Capture          | take browser evidence or serverless side-by-side HTML packs when suspicious.   |
+| Report assembly  | combine artifacts into machine-readable summaries and review decisions.        |
 
 `summary.json` is the orchestration decision boundary: capture-browser
 escalation, review packaging, and apply-review ingestion all branch on it
@@ -197,8 +197,12 @@ pintora-harness review-case \
 #### Adapters
 
 - `manual-review-pack` — creates `payload.json` and `README.md` inside the
-  pack directory. Verdict is fixed at `needs_human_review`. The adapter is
-  packaging, not interpretation.
+  pack directory (and emits `ascii-preview.svg` + `comparison.html` when
+  `render.txt` is present). Verdict is fixed at `needs_human_review`.
+- `side-by-side-pack` — serverless visual review adapter that generates
+  `ascii-preview.svg` from `render.txt` and writes a self-contained
+  `comparison.html` embedding `render.svg`, `ascii-preview.svg`, raw text, and
+  pinpoint findings side by side without requiring a running preview server.
 - `noop` — returns `verdict: inconclusive` and writes nothing unless
   `--pack-dir` is set, in which case it only writes `payload.json`.
 
@@ -226,18 +230,32 @@ pintora-harness apply-review \
 - stdout: `{"status":"completed|failed","review_status":"consumed","decision":"<basename>"}`.
 - Exit codes: `0` on completed, `1` on failure.
 
+### `check-text` (Tier 1 Zero-DOM Fast Gate)
+
+Run pure in-memory `unicode` + `ascii` compilation and Plan v2 geometric invariant checks across a single case, ad-hoc file, or full suite without JSDOM or Playwright:
+
+```
+pintora-harness check-text (--case <id> | --input <file> | --suite smoke | all) [--out-dir <dir>]
+```
+
+- Checks `plan-box-overlap`, `plan-edge-pierces-box`, `plan-marker-clobbered`, `ascii-charset-leak`, per-`cornerStyle` (`sharp` / `round` / `sloped`) box corners, and out-of-bounds ops.
+- Enriches findings with pinpoint `{ cell: { x, y }, crop: string[], ownerHint }` slices indexed by grapheme display columns (`DisplayGrid`).
+- Exit codes: `0` ok, `10` suspicious, `20` fail.
+
 ### `run-case`
 
-Orchestrate `render-svg` → `inspect-svg` → `summarize-case`, with optional
-browser escalation.
+Orchestrate `svg`, `text`, or unified `both` pipelines (`--target svg | text | both`, default `svg`), with optional browser escalation.
 
 ```
 pintora-harness run-case \
   --case <id> | --input <file> \
   --artifacts-dir <dir> \
+  [--target svg | text | both] \
   [--base-url <url>] [--viewport WIDTHxHEIGHT] \
   [--no-capture-browser]
 ```
+
+- When `--target both` is supplied, runs SVG (`render-svg` + `inspect-svg`), Text (`render-ascii` + `inspect-ascii`), and boundary-aware `checkSvgTextLabelParity` (`parity.json`), folding all findings into `summary.json`.
 
 - Pipeline:
   1. resolve input source and target artifact directory
@@ -487,13 +505,20 @@ Registry loading walks parent directories from `cwd` until it finds
 `harness/cases/registry.json`. Input files are resolved relative to that
 workspace root.
 
-Currently shipped cases:
+Currently shipped cases (15 cases covering all 8/8 diagram types):
 
 - ER: `er.relationship-spacing-01`, `er.relationship-label-lane-01`,
-  `er.crowding-hotspot-01`.
+  `er.crowding-hotspot-01`, `er.relationship-layout-ascii-01`.
 - Sequence: `sequence.lifeline-label-separation-01`,
   `sequence.message-label-collision-01`,
   `sequence.activation-stack-clarity-01`.
+- Class: `class.relationship-layout-ascii-01`, `class.dashed-corner-ascii-01`,
+  `class.multi-rank-detour-ascii-01`.
+- Component: `component.group-and-interface-01`.
+- DOT: `dot.subgraph-and-shapes-01`.
+- Activity: `activity.decision-and-loops-01`.
+- Mindmap: `mindmap.bidirectional-cjk-01`.
+- Gantt: `gantt.sections-and-milestones-01`.
 
 The `smoke` suite intentionally selects only two of these as a fast path.
 

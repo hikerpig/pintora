@@ -69,4 +69,43 @@ describe('readHarnessArtifacts', () => {
       'Invalid metrics artifact: expected metrics.json to contain an object',
     )
   })
+
+  it('supports text-only artifacts and folds ascii-findings + parity failures in both mode', () => {
+    const textDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pintora-summary-text-only-'))
+    fs.writeFileSync(path.join(textDir, 'render.txt'), '┌─┐\n│A│\n└─┘')
+    fs.writeFileSync(path.join(textDir, 'ascii-metrics.json'), JSON.stringify({ lineCount: 3, maxDisplayWidth: 3 }))
+    fs.writeFileSync(path.join(textDir, 'ascii-findings.json'), JSON.stringify([]))
+
+    const textOnly = readHarnessArtifacts({ artifactsDir: textDir })
+    expect(textOnly.artifacts.svg).toBeNull()
+    expect(textOnly.artifacts.metrics).toBe('ascii-metrics.json')
+    expect(textOnly.artifacts.findings).toBe('ascii-findings.json')
+    expect(textOnly.artifacts.text).toBe('render.txt')
+
+    const bothDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pintora-summary-both-'))
+    fs.writeFileSync(
+      path.join(bothDir, 'metrics.json'),
+      JSON.stringify({ viewBox: { x: 0, y: 0, width: 10, height: 10 } }),
+    )
+    fs.writeFileSync(path.join(bothDir, 'findings.json'), JSON.stringify([]))
+    fs.writeFileSync(
+      path.join(bothDir, 'ascii-findings.json'),
+      JSON.stringify([{ id: 'warn-1', severity: 'warning', message: 'ascii warn' }]),
+    )
+    fs.writeFileSync(
+      path.join(bothDir, 'parity.json'),
+      JSON.stringify({
+        ok: false,
+        expectedLabels: ['Alpha'],
+        missingInSvg: [],
+        missingInUnicode: ['Alpha'],
+        missingInAscii: [],
+        malformedUnicodeCorners: false,
+        nonAsciiGlyphsInAsciiOutput: false,
+      }),
+    )
+
+    const both = readHarnessArtifacts({ artifactsDir: bothDir })
+    expect(both.findings.map(f => f.id)).toEqual(['warn-1', 'parity-missing-in-unicode'])
+  })
 })

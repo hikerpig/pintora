@@ -1,11 +1,10 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
 import consola from 'consola'
 import yargs from 'yargs'
 import { hideBin } from 'yargs/helpers'
 import { deriveSuiteStatus, statusToExitCode } from './exit-codes'
 import type { CaptureViewport } from './contracts/browser'
 import type { HarnessReviewAdapterName } from './review/review-contracts'
-import type { RunSuiteOptions } from './orchestration/run-contracts'
+import type { HarnessTarget, RunSuiteOptions } from './orchestration/run-contracts'
 
 const CWD = process.cwd()
 
@@ -72,6 +71,7 @@ type RunCaseArgs = {
   'base-url'?: string
   viewport?: string
   'no-capture-browser'?: boolean
+  target?: HarnessTarget
 }
 
 type RunSuiteArgs = {
@@ -81,6 +81,14 @@ type RunSuiteArgs = {
   viewport?: string
   'no-capture-browser'?: boolean
   'max-concurrency'?: number
+  target?: HarnessTarget
+}
+
+type CheckTextArgs = {
+  case?: string
+  input?: string
+  suite?: string
+  'out-dir'?: string
 }
 
 const parser = yargs(hideBin(process.argv))
@@ -189,6 +197,7 @@ const parser = yargs(hideBin(process.argv))
       'base-url': { describe: 'Preview base URL', type: 'string' },
       viewport: { describe: 'Viewport formatted as WIDTHxHEIGHT', type: 'string' },
       'no-capture-browser': { describe: 'Disable automatic browser escalation', type: 'boolean', default: false },
+      target: { describe: 'Target pipeline (svg, text, or both)', type: 'string', choices: ['svg', 'text', 'both'] },
     },
     handler: handleRunCaseCommand,
   })
@@ -202,8 +211,23 @@ const parser = yargs(hideBin(process.argv))
       viewport: { describe: 'Viewport formatted as WIDTHxHEIGHT', type: 'string' },
       'no-capture-browser': { describe: 'Disable automatic browser escalation', type: 'boolean', default: false },
       'max-concurrency': { describe: 'Maximum parallel cases', type: 'number', default: 1 },
+      target: { describe: 'Target pipeline (svg, text, or both)', type: 'string', choices: ['svg', 'text', 'both'] },
     },
     handler: handleRunSuiteCommand,
+  })
+  .command<CheckTextArgs>({
+    command: 'check-text',
+    describe: 'Run zero-DOM dual-charset + Plan v2 geometric checks for text rendering',
+    builder: {
+      case: { describe: 'Harness case id', type: 'string' },
+      input: { describe: 'Input file path', type: 'string' },
+      suite: { describe: 'Harness suite name (smoke or all)', type: 'string' },
+      'out-dir': {
+        describe: 'Optional directory to write render.txt, render.ascii.txt, plan.json, ascii-findings.json',
+        type: 'string',
+      },
+    },
+    handler: handleCheckTextCommand,
   })
   .fail((message, error) => {
     const output = message || error?.message
@@ -380,6 +404,7 @@ async function handleRunCaseCommand(args: RunCaseArgs) {
       baseUrl: args['base-url'],
       viewport: parseViewport(args.viewport),
       enableCaptureBrowser: !args['no-capture-browser'],
+      ...(args.target ? { target: args.target } : {}),
     })
     process.stdout.write(`${JSON.stringify(result)}\n`)
     process.exitCode = statusToExitCode(result.status)
@@ -400,9 +425,28 @@ async function handleRunSuiteCommand(args: RunSuiteArgs) {
       viewport: parseViewport(args.viewport),
       enableCaptureBrowser: !args['no-capture-browser'],
       maxConcurrency: args['max-concurrency'] || 1,
+      ...(args.target ? { target: args.target } : {}),
     })
     process.stdout.write(`${JSON.stringify(result)}\n`)
     process.exitCode = statusToExitCode(deriveSuiteStatus(result))
+  } catch (error) {
+    consola.error(error)
+    process.exitCode = 1
+  }
+}
+
+async function handleCheckTextCommand(args: CheckTextArgs) {
+  try {
+    const { runHarnessCheckText } = require('./orchestration/check-text') as typeof import('./orchestration/check-text')
+    const result = await runHarnessCheckText({
+      cwd: CWD,
+      caseId: args.case,
+      inputFile: args.input,
+      suite: args.suite,
+      outDir: args['out-dir'],
+    })
+    process.stdout.write(`${JSON.stringify(result)}\n`)
+    process.exitCode = statusToExitCode(result.status)
   } catch (error) {
     consola.error(error)
     process.exitCode = 1

@@ -134,6 +134,96 @@
         "require_svg": true,
         "require_browser_png": false
       }
+    },
+    {
+      "id": "class.multi-rank-detour-ascii-01",
+      "diagram_type": "class",
+      "title": "Class multi-rank skip edge should detour around intermediate obstacle",
+      "input_file": "class/multi-rank-detour-ascii-01.pintora",
+      "tags": ["ascii", "routing", "detour"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "component.group-and-interface-01",
+      "diagram_type": "component",
+      "title": "Component nested packages and lollipop interfaces",
+      "input_file": "component/group-and-interface-01.pintora",
+      "tags": ["ascii", "group", "interface"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "dot.subgraph-and-shapes-01",
+      "diagram_type": "dot",
+      "title": "DOT compound subgraph with ellipse, diamond, plaintext, and dashed styles",
+      "input_file": "dot/subgraph-and-shapes-01.pintora",
+      "tags": ["ascii", "subgraph", "shapes"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "activity.decision-and-loops-01",
+      "diagram_type": "activity",
+      "title": "Activity decision, switch, while loop, and attached note",
+      "input_file": "activity/decision-and-loops-01.pintora",
+      "tags": ["ascii", "decision", "loop"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "mindmap.bidirectional-cjk-01",
+      "diagram_type": "mindmap",
+      "title": "Mindmap bidirectional CJK and emoji layout",
+      "input_file": "mindmap/bidirectional-cjk-01.pintora",
+      "tags": ["ascii", "cjk", "emoji", "mindmap"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "gantt.sections-and-milestones-01",
+      "diagram_type": "gantt",
+      "title": "Gantt sections, done tasks, milestone, and markDate",
+      "input_file": "gantt/sections-and-milestones-01.pintora",
+      "tags": ["ascii", "gantt", "milestone"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
     }
   ]
 }

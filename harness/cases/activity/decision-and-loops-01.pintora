@@ -1,0 +1,19 @@
+activityDiagram
+  title: Order Validation
+  start
+  :Receive Request;
+  if (Valid?) then (yes)
+    switch (Tier)
+      case (VIP)
+        :Fast Track;
+      case (Standard)
+        :Queue Job;
+    endswitch
+  else (no)
+    :Reject;
+  endif
+  while (Retry?) is (again)
+    :Wait;
+  endwhile (done)
+  note right: Logged
+  end

@@ -1,3 +1,5 @@
+import { buildDisplayGrid, getDisplayGlyph } from './display-grid'
+
 export type LabelParityResult = {
   ok: boolean
   expectedLabels: string[]
@@ -8,29 +10,33 @@ export type LabelParityResult = {
   nonAsciiGlyphsInAsciiOutput: boolean
 }
 
-const NON_ASCII_DIAGRAM_GLYPH_RE = /[┌┐└┘╭╮╰╯├┤┬┴┼─│╌┆▶◀▼▲▷◁▽△◆◇○╟╢╤╧█▓]/
+const NON_ASCII_DIAGRAM_GLYPH_RE = /[┌┐└┘╭╮╰╯├┤┬┴┼─│╌┆▶◀▼▲▷◁▽△◆◇○╟╢╤╧█▓✕]/
+const SHORT_ASCII_TOKEN_RE = /^[A-Za-z0-9_]{1,2}$/
 
 const CONNECTS_DOWN = new Set(['│', '┆', '┌', '┐', '╭', '╮', '├', '┤', '┬', '┼'])
 const CONNECTS_UP = new Set(['│', '┆', '└', '┘', '╰', '╯', '├', '┤', '┴', '┼'])
 
 /**
  * Detect unmerged L-corners (`│──` or `──│` where the vertical glyph terminates on one side
- * instead of continuing as a full box wall).
+ * instead of continuing as a full box wall), using display-column coordinates.
  */
 function hasMalformedCorner(text: string): boolean {
-  const lines = text.split('\n')
-  for (let y = 0; y < lines.length; y++) {
-    const row = Array.from(lines[y])
-    const prevRow = y > 0 ? Array.from(lines[y - 1]) : []
-    const nextRow = y + 1 < lines.length ? Array.from(lines[y + 1]) : []
-    for (let x = 0; x < row.length; x++) {
-      const ch = row[x]
+  const grid = buildDisplayGrid(text)
+  for (let y = 0; y < grid.height; y++) {
+    for (let x = 0; x < grid.width; x++) {
+      const ch = getDisplayGlyph(grid, x, y)
       if (ch !== '│' && ch !== '┆') continue
-      const horizRight = (row[x + 1] === '─' && row[x + 2] === '─') || (row[x + 1] === '╌' && row[x + 2] === '╌')
-      const horizLeft = (row[x - 1] === '─' && row[x - 2] === '─') || (row[x - 1] === '╌' && row[x - 2] === '╌')
+      const r1 = getDisplayGlyph(grid, x + 1, y)
+      const r2 = getDisplayGlyph(grid, x + 2, y)
+      const l1 = getDisplayGlyph(grid, x - 1, y)
+      const l2 = getDisplayGlyph(grid, x - 2, y)
+      const horizRight = (r1 === '─' && r2 === '─') || (r1 === '╌' && r2 === '╌')
+      const horizLeft = (l1 === '─' && l2 === '─') || (l1 === '╌' && l2 === '╌')
       if (!horizRight && !horizLeft) continue
-      const hasUp = CONNECTS_UP.has(prevRow[x] || '') || CONNECTS_DOWN.has(prevRow[x] || '')
-      const hasDown = CONNECTS_DOWN.has(nextRow[x] || '') || CONNECTS_UP.has(nextRow[x] || '')
+      const upGlyph = getDisplayGlyph(grid, x, y - 1)
+      const downGlyph = getDisplayGlyph(grid, x, y + 1)
+      const hasUp = CONNECTS_UP.has(upGlyph) || CONNECTS_DOWN.has(upGlyph)
+      const hasDown = CONNECTS_DOWN.has(downGlyph) || CONNECTS_UP.has(downGlyph)
       // If it doesn't span both up and down as a continuous vertical wall, it's an unmerged corner
       if (!(hasUp && hasDown)) return true
     }
@@ -48,6 +54,18 @@ function pushNonEmpty(set: Set<string>, raw?: string | null) {
     const norm = normalizeWs(line)
     if (norm) set.add(norm)
   }
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+export function containsExpectedLabel(haystack: string, label: string): boolean {
+  if (SHORT_ASCII_TOKEN_RE.test(label)) {
+    const re = new RegExp(`(^|[^A-Za-z0-9_])${escapeRegExp(label)}($|[^A-Za-z0-9_])`)
+    return re.test(haystack)
+  }
+  return haystack.includes(label)
 }
 
 /**
@@ -71,6 +89,8 @@ export function extractExpectedDomainLabels(diagramType: string, ir: any): strin
       }
       for (const rel of ir.relations || []) {
         pushNonEmpty(labels, rel.label)
+        pushNonEmpty(labels, rel.labelLeft)
+        pushNonEmpty(labels, rel.labelRight)
       }
       for (const note of ir.notes || []) {
         pushNonEmpty(labels, note.text)
@@ -98,6 +118,7 @@ export function extractExpectedDomainLabels(diagramType: string, ir: any): strin
     case 'component': {
       for (const g of Object.values<any>(ir.groups || {})) {
         pushNonEmpty(labels, g.label || g.name)
+        if (g.groupType) pushNonEmpty(labels, g.groupType)
       }
       for (const c of Object.values<any>(ir.components || {})) {
         pushNonEmpty(labels, c.label || c.name)
@@ -159,15 +180,27 @@ export function extractExpectedDomainLabels(diagramType: string, ir: any): strin
           if (step.type === 'action') pushNonEmpty(labels, v.message)
           else if (step.type === 'condition') {
             pushNonEmpty(labels, v.message)
+            pushNonEmpty(labels, v.then?.label)
+            pushNonEmpty(labels, v.else?.label)
             walkSteps(v.then?.children || [])
             walkSteps(v.else?.children || [])
-          } else if (step.type === 'while' || step.type === 'repeat') {
+          } else if (step.type === 'while') {
             pushNonEmpty(labels, v.message)
+            pushNonEmpty(labels, v.confirmLabel)
+            pushNonEmpty(labels, v.denyLabel)
+            walkSteps(v.children || [])
+          } else if (step.type === 'repeat') {
+            pushNonEmpty(labels, v.message)
+            pushNonEmpty(labels, v.confirmLabel)
+            if (v.firstAction?.message) pushNonEmpty(labels, v.firstAction.message)
             walkSteps(v.children || [])
           } else if (step.type === 'switch') {
             pushNonEmpty(labels, v.message)
             walkSteps(v.children || [])
-          } else if (step.type === 'case' || step.type === 'group' || step.type === 'forkBranch') {
+          } else if (step.type === 'case') {
+            pushNonEmpty(labels, v.confirmLabel)
+            walkSteps(v.children || [])
+          } else if (step.type === 'group' || step.type === 'forkBranch') {
             if (step.type === 'group') pushNonEmpty(labels, v.label || v.name)
             walkSteps(v.children || [])
           } else if (step.type === 'fork') {
@@ -176,6 +209,9 @@ export function extractExpectedDomainLabels(diagramType: string, ir: any): strin
         }
       }
       walkSteps(ir.steps || [])
+      for (const arrowLabel of ir.arrowLabels || []) {
+        pushNonEmpty(labels, arrowLabel.text)
+      }
       for (const note of ir.notes || []) {
         pushNonEmpty(labels, note.text)
       }
@@ -235,9 +271,9 @@ export function checkSvgTextLabelParity(opts: {
   const normUnicode = normalizeWs(opts.unicodeText)
   const normAscii = normalizeWs(opts.asciiText)
 
-  const missingInSvg = expectedLabels.filter(l => !normSvg.includes(l))
-  const missingInUnicode = expectedLabels.filter(l => !normUnicode.includes(l))
-  const missingInAscii = expectedLabels.filter(l => !normAscii.includes(l))
+  const missingInSvg = expectedLabels.filter(l => !containsExpectedLabel(normSvg, l))
+  const missingInUnicode = expectedLabels.filter(l => !containsExpectedLabel(normUnicode, l))
+  const missingInAscii = expectedLabels.filter(l => !containsExpectedLabel(normAscii, l))
 
   const malformedUnicodeCorners = hasMalformedCorner(opts.unicodeText)
   const nonAsciiGlyphsInAsciiOutput = NON_ASCII_DIAGRAM_GLYPH_RE.test(opts.asciiText)

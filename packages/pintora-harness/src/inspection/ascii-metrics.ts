@@ -1,4 +1,14 @@
-import type { TextDiagramLineOp, TextDiagramOp, TextDiagramPlan, TextDiagramTextOp } from '@pintora/core'
+import type {
+  TextCharset,
+  TextDiagramBoxOp,
+  TextDiagramLayer,
+  TextDiagramLineOp,
+  TextDiagramOp,
+  TextDiagramPlan,
+  TextDiagramTextOp,
+} from '@pintora/core'
+import { loadCoreRuntime } from '../util/workspace-runtime'
+import { buildDisplayGrid, getDisplayGlyph, type DisplayGrid } from './display-grid'
 
 export type AsciiMetricSnapshot = {
   lineCount: number
@@ -18,10 +28,18 @@ export type AsciiMetricSnapshot = {
     textRenderMismatchCount: number
     textLineConflictCount: number
     lineCornerMissingCount: number
+    cornerMismatchCount: number
   }
 }
 
 type LineDirection = 'up' | 'right' | 'down' | 'left'
+
+const LAYER_RANK: Record<TextDiagramLayer, number> = {
+  bg: 0,
+  edge: 1,
+  node: 2,
+  overlay: 3,
+}
 
 const GLYPH_DIRECTIONS = new Map<string, LineDirection[]>([
   ['─', ['left', 'right']],
@@ -30,6 +48,10 @@ const GLYPH_DIRECTIONS = new Map<string, LineDirection[]>([
   ['┐', ['left', 'down']],
   ['└', ['right', 'up']],
   ['┘', ['left', 'up']],
+  ['╭', ['right', 'down']],
+  ['╮', ['left', 'down']],
+  ['╰', ['right', 'up']],
+  ['╯', ['left', 'up']],
   ['┬', ['left', 'right', 'down']],
   ['┴', ['left', 'right', 'up']],
   ['├', ['up', 'right', 'down']],
@@ -37,17 +59,47 @@ const GLYPH_DIRECTIONS = new Map<string, LineDirection[]>([
   ['┼', ['up', 'right', 'down', 'left']],
 ])
 
-function widthOf(text: string) {
-  return Array.from(text).reduce((sum, ch) => sum + (isWideChar(ch) ? 2 : 1), 0)
+export function resolvePlanOpLayer(op: TextDiagramOp): TextDiagramLayer {
+  if (op.layer) return op.layer
+  switch (op.type) {
+    case 'box':
+      return op.opaque === false ? 'bg' : 'node'
+    case 'fill':
+      return 'bg'
+    case 'line':
+      return 'edge'
+    case 'text':
+      return 'node'
+  }
 }
 
-function isWideChar(ch: string) {
-  return /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6]/u.test(ch)
+export function sortPlanOpsByLayer(plan: TextDiagramPlan): Array<{ op: TextDiagramOp; index: number; rank: number }> {
+  return plan.ops
+    .map((op, index) => ({ op, index, rank: LAYER_RANK[resolvePlanOpLayer(op)] }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
 }
 
-function alignedTextX(op: TextDiagramTextOp) {
-  if (op.align === 'center') return op.x - Math.floor(widthOf(op.text) / 2)
-  if (op.align === 'right') return op.x - widthOf(op.text) + 1
+export function isCellOccludedByHigherBox(
+  x: number,
+  y: number,
+  sortedOps: Array<{ op: TextDiagramOp; index: number; rank: number }>,
+  afterSortedPos: number,
+): boolean {
+  for (let i = afterSortedPos + 1; i < sortedOps.length; i++) {
+    const later = sortedOps[i].op
+    if (later.type === 'box' && later.opaque !== false) {
+      if (x >= later.x && x < later.x + later.width && y >= later.y && y < later.y + later.height) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function alignedTextX(op: TextDiagramTextOp, stringCellWidth: (s: string) => number) {
+  const w = stringCellWidth(op.text)
+  if (op.align === 'center') return op.x - Math.floor(w / 2)
+  if (op.align === 'right') return op.x - w + 1
   return op.x
 }
 
@@ -69,28 +121,35 @@ function collectLineCells(op: TextDiagramLineOp) {
   return cells
 }
 
-function collectTextCellChars(op: TextDiagramTextOp) {
+function collectTextCellChars(
+  op: TextDiagramTextOp,
+  stringCellWidth: (s: string) => number,
+  splitGraphemes: (s: string) => string[],
+  graphemeCellWidth: (s: string) => number,
+) {
   const cells = new Map<string, string>()
-  const startX = alignedTextX(op)
+  const startX = alignedTextX(op, stringCellWidth)
   let cursorX = startX
-  Array.from(op.text).forEach(ch => {
-    const width = widthOf(ch)
-    for (let offset = 0; offset < width; offset++) cells.set(pointKey(cursorX + offset, op.y), ch)
+  for (const cluster of splitGraphemes(op.text)) {
+    const width = graphemeCellWidth(cluster)
+    if (width === 0) continue
+    for (let offset = 0; offset < width; offset++) {
+      cells.set(pointKey(cursorX + offset, op.y), cluster)
+    }
     cursorX += width
-  })
+  }
   return cells
 }
 
-function collectRenderedCells(text: string) {
+function collectRenderedCells(grid: DisplayGrid) {
   const cells = new Map<string, string>()
-  text.split(/\n/).forEach((line, y) => {
-    let cursorX = 0
-    Array.from(line).forEach(ch => {
-      const width = widthOf(ch)
-      for (let offset = 0; offset < width; offset++) cells.set(pointKey(cursorX + offset, y), ch)
-      cursorX += width
-    })
-  })
+  for (let y = 0; y < grid.height; y++) {
+    const row = grid.rows[y]
+    if (!row) continue
+    for (const [x, cell] of row) {
+      cells.set(pointKey(x, y), cell.glyph)
+    }
+  }
   return cells
 }
 
@@ -138,10 +197,10 @@ function collectSolidLineDirections(plan: TextDiagramPlan) {
   return directionsByCell
 }
 
-function isOpOutOfBounds(op: TextDiagramOp, plan: TextDiagramPlan) {
+function isOpOutOfBounds(op: TextDiagramOp, plan: TextDiagramPlan, stringCellWidth: (s: string) => number) {
   if (op.type === 'text') {
-    const x = alignedTextX(op)
-    return x < 0 || op.y < 0 || x + widthOf(op.text) > plan.width || op.y >= plan.height
+    const x = alignedTextX(op, stringCellWidth)
+    return x < 0 || op.y < 0 || x + stringCellWidth(op.text) > plan.width || op.y >= plan.height
   }
   if (op.type === 'line') {
     return (
@@ -158,9 +217,15 @@ function isOpOutOfBounds(op: TextDiagramOp, plan: TextDiagramPlan) {
   return op.x < 0 || op.y < 0 || op.x + op.width > plan.width || op.y + op.height > plan.height
 }
 
-function countTextLineConflicts(text: string, plan: TextDiagramPlan) {
+function countTextLineConflicts(
+  grid: DisplayGrid,
+  plan: TextDiagramPlan,
+  stringCellWidth: (s: string) => number,
+  splitGraphemes: (s: string) => string[],
+  graphemeCellWidth: (s: string) => number,
+) {
   const lineCells = new Set<string>()
-  const renderedCells = collectRenderedCells(text)
+  const renderedCells = collectRenderedCells(grid)
   plan.ops.forEach(op => {
     if (op.type !== 'line') return
     collectLineCells(op).forEach(cell => lineCells.add(cell))
@@ -169,19 +234,25 @@ function countTextLineConflicts(text: string, plan: TextDiagramPlan) {
   let conflicts = 0
   plan.ops.forEach(op => {
     if (op.type !== 'text') return
-    collectTextCellChars(op).forEach((ch, cell) => {
+    collectTextCellChars(op, stringCellWidth, splitGraphemes, graphemeCellWidth).forEach((ch, cell) => {
       if (lineCells.has(cell) && renderedCells.get(cell) !== ch) conflicts += 1
     })
   })
   return conflicts
 }
 
-function countTextRenderMismatches(text: string, plan: TextDiagramPlan) {
-  const renderedCells = collectRenderedCells(text)
+function countTextRenderMismatches(
+  grid: DisplayGrid,
+  plan: TextDiagramPlan,
+  stringCellWidth: (s: string) => number,
+  splitGraphemes: (s: string) => string[],
+  graphemeCellWidth: (s: string) => number,
+) {
+  const renderedCells = collectRenderedCells(grid)
   let mismatches = 0
   plan.ops.forEach(op => {
     if (op.type !== 'text') return
-    collectTextCellChars(op).forEach((ch, cell) => {
+    collectTextCellChars(op, stringCellWidth, splitGraphemes, graphemeCellWidth).forEach((ch, cell) => {
       if (renderedCells.get(cell) !== ch) mismatches += 1
     })
   })
@@ -196,20 +267,142 @@ function hasVerticalDirection(directions: Set<LineDirection>) {
   return directions.has('up') || directions.has('down')
 }
 
-function renderedGlyphHasDirections(ch: string | undefined, expected: Set<LineDirection>) {
+function renderedGlyphHasDirections(ch: string | undefined, expected: Set<LineDirection>, charset: TextCharset) {
   if (!ch) return false
+  if (charset === 'ascii') return ch === '+'
   const renderedDirections = new Set(GLYPH_DIRECTIONS.get(ch) || [])
   return Array.from(expected).every(direction => renderedDirections.has(direction))
 }
 
-function countLineCornerMissing(text: string, plan: TextDiagramPlan) {
-  const renderedCells = collectRenderedCells(text)
+function collectNonLineOverlayCells(
+  plan: TextDiagramPlan,
+  stringCellWidth: (s: string) => number,
+  splitGraphemes: (s: string) => string[],
+  graphemeCellWidth: (s: string) => number,
+) {
+  const cells = new Set<string>()
+  for (const op of plan.ops) {
+    if (op.type === 'text') {
+      collectTextCellChars(op, stringCellWidth, splitGraphemes, graphemeCellWidth).forEach((_ch, key) => {
+        cells.add(key)
+      })
+    } else if (op.type === 'fill') {
+      for (let y = op.y; y < op.y + op.height; y++) {
+        for (let x = op.x; x < op.x + op.width; x++) {
+          cells.add(pointKey(x, y))
+        }
+      }
+    } else if (op.type === 'box' && op.opaque !== false) {
+      for (let y = op.y; y < op.y + op.height; y++) {
+        for (let x = op.x; x < op.x + op.width; x++) {
+          cells.add(pointKey(x, y))
+        }
+      }
+    }
+  }
+  return cells
+}
+
+function countLineCornerMissing(
+  grid: DisplayGrid,
+  plan: TextDiagramPlan,
+  charset: TextCharset,
+  stringCellWidth: (s: string) => number,
+  splitGraphemes: (s: string) => string[],
+  graphemeCellWidth: (s: string) => number,
+) {
+  const renderedCells = collectRenderedCells(grid)
+  const occludedCells = collectNonLineOverlayCells(plan, stringCellWidth, splitGraphemes, graphemeCellWidth)
   let missing = 0
   collectSolidLineDirections(plan).forEach((directions, cell) => {
+    if (occludedCells.has(cell)) return
     if (!hasHorizontalDirection(directions) || !hasVerticalDirection(directions)) return
-    if (!renderedGlyphHasDirections(renderedCells.get(cell), directions)) missing += 1
+    if (!renderedGlyphHasDirections(renderedCells.get(cell), directions, charset)) missing += 1
   })
   return missing
+}
+
+function isValidBoxCornerGlyph(
+  glyph: string,
+  corner: 'tl' | 'tr' | 'bl' | 'br',
+  cornerStyle: TextDiagramBoxOp['cornerStyle'],
+  charset: TextCharset,
+): boolean {
+  if (cornerStyle === 'sloped') {
+    if (corner === 'tl' || corner === 'br') return glyph === '/'
+    return glyph === '\\'
+  }
+  if (charset === 'ascii') {
+    return glyph === '+'
+  }
+  switch (corner) {
+    case 'tl':
+      return (
+        glyph === (cornerStyle === 'round' ? '╭' : '┌') ||
+        glyph === '┌' ||
+        glyph === '┬' ||
+        glyph === '├' ||
+        glyph === '┼'
+      )
+    case 'tr':
+      return (
+        glyph === (cornerStyle === 'round' ? '╮' : '┐') ||
+        glyph === '┐' ||
+        glyph === '┬' ||
+        glyph === '┤' ||
+        glyph === '┼'
+      )
+    case 'bl':
+      return (
+        glyph === (cornerStyle === 'round' ? '╰' : '└') ||
+        glyph === '└' ||
+        glyph === '┴' ||
+        glyph === '├' ||
+        glyph === '┼'
+      )
+    case 'br':
+      return (
+        glyph === (cornerStyle === 'round' ? '╯' : '┘') ||
+        glyph === '┘' ||
+        glyph === '┴' ||
+        glyph === '┤' ||
+        glyph === '┼'
+      )
+  }
+}
+
+function countBoxCornerMismatches(grid: DisplayGrid, plan: TextDiagramPlan, charset: TextCharset): number {
+  const sortedOps = sortPlanOpsByLayer(plan)
+  let mismatches = 0
+
+  for (let i = 0; i < sortedOps.length; i++) {
+    const { op } = sortedOps[i]
+    if (op.type !== 'box') continue
+    if (op.width < 2 || op.height < 2) continue
+
+    const left = op.x
+    const right = op.x + op.width - 1
+    const top = op.y
+    const bottom = op.y + op.height - 1
+    const style = op.cornerStyle === 'sloped' && op.height < 3 ? 'sharp' : op.cornerStyle ?? 'sharp'
+
+    const corners: Array<{ x: number; y: number; corner: 'tl' | 'tr' | 'bl' | 'br' }> = [
+      { x: left, y: top, corner: 'tl' },
+      { x: right, y: top, corner: 'tr' },
+      { x: left, y: bottom, corner: 'bl' },
+      { x: right, y: bottom, corner: 'br' },
+    ]
+
+    for (const { x, y, corner } of corners) {
+      if (isCellOccludedByHigherBox(x, y, sortedOps, i)) continue
+      const glyph = getDisplayGlyph(grid, x, y)
+      if (!isValidBoxCornerGlyph(glyph, corner, style, charset)) {
+        mismatches += 1
+      }
+    }
+  }
+
+  return mismatches
 }
 
 function countSwitchHeadIntrusions(plan: TextDiagramPlan) {
@@ -224,16 +417,57 @@ function countSwitchHeadIntrusions(plan: TextDiagramPlan) {
   ).length
 }
 
-function countAdjacentLineJoins(text: string) {
-  return text.split(/\n/).reduce((count, line) => {
-    const leftCornerLike = line.match(/(?:│─{2,}|┆╌{2,})/g)?.length || 0
-    const rightCornerLike = line.match(/(?:─{2,}│|╌{2,}┆)/g)?.length || 0
-    return count + leftCornerLike + rightCornerLike
-  }, 0)
+function countAdjacentLineJoins(
+  text: string,
+  plan: TextDiagramPlan | null | undefined,
+  stringCellWidth: (s: string) => number,
+) {
+  const boxWallCells = new Set<string>()
+  if (plan) {
+    for (const op of plan.ops) {
+      if (op.type !== 'box' || op.width <= 0 || op.height <= 0) continue
+      const left = op.x
+      const right = op.x + op.width - 1
+      for (let y = op.y; y < op.y + op.height; y++) {
+        boxWallCells.add(pointKey(left, y))
+        boxWallCells.add(pointKey(right, y))
+      }
+    }
+  }
+
+  let count = 0
+  const lines = text.split(/\n/)
+  const patterns = [
+    { re: /(?:│─{2,}|┆╌{2,})/g, barOffset: 0 },
+    { re: /(?:─{2,}│|╌{2,}┆)/g, barOffset: -1 },
+  ]
+  lines.forEach((line, y) => {
+    for (const { re, barOffset } of patterns) {
+      re.lastIndex = 0
+      let match: RegExpExecArray | null
+      while ((match = re.exec(line)) !== null) {
+        if (plan) {
+          const barStrIndex = barOffset === 0 ? match.index : match.index + match[0].length - 1
+          const barCol = stringCellWidth(line.slice(0, barStrIndex))
+          if (boxWallCells.has(pointKey(barCol, y))) continue
+        }
+        count += 1
+      }
+    }
+  })
+  return count
 }
 
-export function buildAsciiMetrics(text: string, plan?: TextDiagramPlan | null): AsciiMetricSnapshot {
+export function buildAsciiMetrics(
+  text: string,
+  plan?: TextDiagramPlan | null,
+  opts?: { charset?: TextCharset },
+): AsciiMetricSnapshot {
+  const { stringCellWidth, splitGraphemes, graphemeCellWidth } = loadCoreRuntime()
   const lines = text.split(/\n/)
+  const grid = buildDisplayGrid(text)
+  const charset: TextCharset = opts?.charset ?? 'unicode'
+
   const boxCornerCounts = {
     topLeft: 0,
     topRight: 0,
@@ -242,17 +476,17 @@ export function buildAsciiMetrics(text: string, plan?: TextDiagramPlan | null): 
   }
 
   lines.forEach(line => {
-    Array.from(line).forEach(ch => {
+    for (const ch of splitGraphemes(line)) {
       if (ch === '┌') boxCornerCounts.topLeft += 1
       else if (ch === '┐') boxCornerCounts.topRight += 1
       else if (ch === '└') boxCornerCounts.bottomLeft += 1
       else if (ch === '┘') boxCornerCounts.bottomRight += 1
-    })
+    }
   })
 
   return {
     lineCount: lines.length,
-    maxDisplayWidth: lines.reduce((max, line) => Math.max(max, widthOf(line)), 0),
+    maxDisplayWidth: grid.width,
     trailingWhitespaceLineCount: lines.filter(line => /\s+$/.test(line)).length,
     boxCornerCounts,
     plan: plan
@@ -263,12 +497,26 @@ export function buildAsciiMetrics(text: string, plan?: TextDiagramPlan | null): 
           textOpCount: plan.ops.filter(op => op.type === 'text').length,
           rectOpCount: plan.ops.filter(op => op.type === 'box').length,
           lineOpCount: plan.ops.filter(op => op.type === 'line').length,
-          adjacentLineJoinCount: countAdjacentLineJoins(text),
-          opOutOfBoundsCount: plan.ops.filter(op => isOpOutOfBounds(op, plan)).length,
+          adjacentLineJoinCount: countAdjacentLineJoins(text, plan, stringCellWidth),
+          opOutOfBoundsCount: plan.ops.filter(op => isOpOutOfBounds(op, plan, stringCellWidth)).length,
           switchHeadIntrusionCount: countSwitchHeadIntrusions(plan),
-          textRenderMismatchCount: countTextRenderMismatches(text, plan),
-          textLineConflictCount: countTextLineConflicts(text, plan),
-          lineCornerMissingCount: countLineCornerMissing(text, plan),
+          textRenderMismatchCount: countTextRenderMismatches(
+            grid,
+            plan,
+            stringCellWidth,
+            splitGraphemes,
+            graphemeCellWidth,
+          ),
+          textLineConflictCount: countTextLineConflicts(grid, plan, stringCellWidth, splitGraphemes, graphemeCellWidth),
+          lineCornerMissingCount: countLineCornerMissing(
+            grid,
+            plan,
+            charset,
+            stringCellWidth,
+            splitGraphemes,
+            graphemeCellWidth,
+          ),
+          cornerMismatchCount: countBoxCornerMismatches(grid, plan, charset),
         }
       : null,
   }

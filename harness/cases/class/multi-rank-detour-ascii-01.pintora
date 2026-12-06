@@ -1,0 +1,8 @@
+classDiagram
+  title: Multi-Rank Obstacle Detour
+  class Alpha
+  class Beta
+  class Gamma
+  Alpha --> Beta : step1
+  Beta --> Gamma : step2
+  Alpha --> Gamma : bypass

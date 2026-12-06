@@ -1,15 +1,6 @@
 import type { RenderOptions, IRenderer } from '@pintora/renderer'
-import { pintoraStandalone, type PintoraConfig, type DeepPartial } from '@pintora/standalone'
-import { CanvasPattern, createCanvas } from 'canvas'
-import { JSDOM } from 'jsdom'
-import * as fs from 'node:fs'
-import * as path from 'node:path'
-import * as ts from 'typescript'
-
-type PintoraCoreRuntime = typeof import('@pintora/core')
-type PintoraDiagramsRuntime = typeof import('@pintora/diagrams')
-type PintoraRendererRuntime = typeof import('@pintora/renderer')
-type CommonJsModuleWithCompile = NodeJS.Module & { _compile(code: string, filename: string): void }
+import type { PintoraConfig, DeepPartial } from '@pintora/standalone'
+import { loadPintoraWorkspaceRuntime } from '../util/workspace-runtime'
 type CanvasWindow = {
   HTMLCanvasElement: {
     prototype: HTMLCanvasElement
@@ -63,48 +54,7 @@ class GlobalPatcher {
   }
 }
 
-let workspaceEsmHookInstalled = false
-let workspacePackageLibDirs: string[] | undefined
-
-function installWorkspaceEsmRequireHook() {
-  if (workspaceEsmHookInstalled) return
-
-  const defaultJsLoader = require.extensions['.js']
-  workspacePackageLibDirs = ['@pintora/core', '@pintora/diagrams', '@pintora/renderer'].map(packageName => {
-    return path.dirname(require.resolve(packageName))
-  })
-
-  require.extensions['.js'] = (module, filename) => {
-    if (workspacePackageLibDirs?.some(dir => filename.startsWith(dir + path.sep))) {
-      const source = fs.readFileSync(filename, 'utf8')
-      const output = ts.transpileModule(source, {
-        compilerOptions: {
-          target: ts.ScriptTarget.ES2019,
-          module: ts.ModuleKind.CommonJS,
-          esModuleInterop: true,
-          sourceMap: false,
-        },
-        fileName: filename,
-      }).outputText
-      ;(module as CommonJsModuleWithCompile)._compile(output, filename)
-      return
-    }
-
-    defaultJsLoader(module, filename)
-  }
-
-  workspaceEsmHookInstalled = true
-}
-
-function loadPintoraWorkspaceRuntime() {
-  installWorkspaceEsmRequireHook()
-  const core = require('@pintora/core') as PintoraCoreRuntime
-  const diagrams = require('@pintora/diagrams') as PintoraDiagramsRuntime
-  const renderer = require('@pintora/renderer') as PintoraRendererRuntime
-  return { core, diagrams, renderer }
-}
-
-function patchWindowCanvas(window: CanvasWindow) {
+function patchWindowCanvas(window: CanvasWindow, createCanvas: typeof import('canvas').createCanvas) {
   const prototype = window.HTMLCanvasElement.prototype
   const descriptor = Object.getOwnPropertyDescriptor(prototype, 'getContext')
 
@@ -129,6 +79,12 @@ function patchWindowCanvas(window: CanvasWindow) {
 }
 
 function prepareRender(opts: HarnessRenderOptions, rendererType: RenderOptions['renderer']) {
+  const { CanvasPattern, createCanvas } = require('canvas') as typeof import('canvas')
+
+  const { JSDOM } = require('jsdom') as typeof import('jsdom')
+
+  const { pintoraStandalone } = require('@pintora/standalone') as typeof import('@pintora/standalone')
+
   const dom = new JSDOM('<!DOCTYPE html><body></body>')
   const document = dom.window.document
   const container = document.createElement('div')
@@ -138,7 +94,7 @@ function prepareRender(opts: HarnessRenderOptions, rendererType: RenderOptions['
   patcher.set('window', dom.window as unknown as typeof globalThis.window)
   patcher.set('document', document as unknown as typeof globalThis.document)
   patcher.set('CanvasPattern', CanvasPattern as unknown as typeof globalThis.CanvasPattern)
-  const restoreCanvas = patchWindowCanvas(dom.window)
+  const restoreCanvas = patchWindowCanvas(dom.window, createCanvas)
   ;(dom.window as unknown as { devicePixelRatio: number }).devicePixelRatio = 2
 
   const renderOptions: Pick<RenderOptions, 'renderer'> = { renderer: rendererType }

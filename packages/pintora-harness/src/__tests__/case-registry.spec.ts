@@ -40,4 +40,10 @@ describe('harness case registry', () => {
       path.join(resolveHarnessWorkspaceRoot(process.cwd()), 'harness/cases/class/dashed-corner-ascii-01.pintora'),
     )
   })
+
+  it('covers all 8 diagram types in the registry', () => {
+    const registry = loadCaseRegistry(process.cwd())
+    const types = new Set(Array.from(registry.values()).map(item => item.diagram_type))
+    expect(types).toEqual(new Set(['er', 'sequence', 'class', 'component', 'dot', 'activity', 'mindmap', 'gantt']))
+  })
 })

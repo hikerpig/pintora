@@ -57,6 +57,7 @@ export async function runHarnessSuite(opts: RunSuiteOptions): Promise<RunSuiteSu
         baseUrl: opts.baseUrl,
         viewport: opts.viewport,
         enableCaptureBrowser: opts.enableCaptureBrowser,
+        ...(opts.target ? { target: opts.target } : {}),
       })
       return {
         caseId,

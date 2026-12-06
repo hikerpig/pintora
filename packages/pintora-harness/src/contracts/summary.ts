@@ -9,6 +9,10 @@ export type SummaryArtifacts = {
   dom_html: string | null
   metrics: string
   findings: string
+  text?: string | null
+  ascii_metrics?: string | null
+  ascii_findings?: string | null
+  parity?: string | null
 }
 
 export type SummaryScores = {

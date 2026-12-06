@@ -1,7 +1,7 @@
 import type { HarnessStatus } from '../contracts/harness'
 import type { SummaryNextAction } from '../contracts/summary'
 
-export type HarnessReviewAdapterName = 'manual-review-pack' | 'noop'
+export type HarnessReviewAdapterName = 'manual-review-pack' | 'side-by-side-pack' | 'noop'
 
 export type HarnessReviewVerdict = 'accept' | 'reject' | 'needs_human_review' | 'inconclusive'
 

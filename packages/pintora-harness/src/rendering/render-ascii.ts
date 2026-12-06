@@ -29,9 +29,14 @@ export async function runHarnessRenderAscii(opts: {
   }
 }
 
-function inferDiagramType(code: string) {
-  if (/^\s*erDiagram/m.test(code)) return 'er'
-  if (/^\s*sequenceDiagram/m.test(code)) return 'sequence'
-  if (/^\s*gantt/m.test(code)) return 'gantt'
+export function inferDiagramType(code: string) {
+  if (/^\s*erDiagram\b/m.test(code)) return 'er'
+  if (/^\s*sequenceDiagram\b/m.test(code)) return 'sequence'
+  if (/^\s*classDiagram\b/m.test(code)) return 'class'
+  if (/^\s*componentDiagram\b/m.test(code)) return 'component'
+  if (/^\s*activityDiagram\b/m.test(code)) return 'activity'
+  if (/^\s*mindmap\b/m.test(code)) return 'mindmap'
+  if (/^\s*dotDiagram\b/m.test(code)) return 'dot'
+  if (/^\s*gantt\b/m.test(code)) return 'gantt'
   return 'unknown'
 }

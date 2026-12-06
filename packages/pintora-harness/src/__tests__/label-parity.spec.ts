@@ -1,4 +1,4 @@
-import { checkSvgTextLabelParity } from '../inspection/label-parity'
+import { checkSvgTextLabelParity, containsExpectedLabel, extractExpectedDomainLabels } from '../inspection/label-parity'
 import { renderHarnessAscii, renderHarnessSvg } from '../rendering/render-adapter'
 
 const DIAGRAM_SAMPLES: Array<{ type: string; code: string }> = [
@@ -126,4 +126,71 @@ describe('checkSvgTextLabelParity (all 8 diagrams)', () => {
       expect(result.ok).toBe(true)
     },
   )
+
+  it('uses display-column indexing for hasMalformedCorner on CJK rows', () => {
+    const cleanCjk = [
+      '┌──────────┐',
+      '│ 客户信息 │──',
+      '└────┬─────┘',
+      '     │',
+      '┌────┴─────┐',
+      '│  Order   │',
+      '└──────────┘',
+    ].join('\n')
+
+    const cleanResult = checkSvgTextLabelParity({
+      diagramType: 'er',
+      diagramIR: null,
+      svg: '',
+      unicodeText: cleanCjk,
+      asciiText: 'Order',
+    })
+    expect(cleanResult.malformedUnicodeCorners).toBe(false)
+
+    const brokenCjk = ['  客户信息 │──', '           │'].join('\n')
+    const brokenResult = checkSvgTextLabelParity({
+      diagramType: 'er',
+      diagramIR: null,
+      svg: '',
+      unicodeText: brokenCjk,
+      asciiText: 'Order',
+    })
+    expect(brokenResult.malformedUnicodeCorners).toBe(true)
+  })
+
+  it('uses token-boundary matching for short ASCII labels and extracts extended labels', () => {
+    expect(containsExpectedLabel('API ISA Order', 'A')).toBe(false)
+    expect(containsExpectedLabel('A -> B', 'A')).toBe(true)
+    expect(containsExpectedLabel('客户订单', '客户')).toBe(true)
+
+    const classLabels = extractExpectedDomainLabels('class', {
+      classes: { A: { name: 'A' }, B: { name: 'B' } },
+      relations: [{ label: 'uses', labelLeft: '1', labelRight: '0..*' }],
+    })
+    expect(classLabels).toEqual(expect.arrayContaining(['1', '0..*', 'uses']))
+
+    const compLabels = extractExpectedDomainLabels('component', {
+      groups: { g1: { name: 'Backend', groupType: 'package' } },
+    })
+    expect(compLabels).toEqual(expect.arrayContaining(['Backend', 'package']))
+
+    const actLabels = extractExpectedDomainLabels('activity', {
+      steps: [
+        {
+          type: 'condition',
+          value: {
+            message: 'ok?',
+            then: { label: 'pass', children: [] },
+            else: { label: 'fail', children: [] },
+          },
+        },
+        {
+          type: 'while',
+          value: { message: 'retry?', confirmLabel: 'again', denyLabel: 'done', children: [] },
+        },
+      ],
+      arrowLabels: [{ target: 's1', text: 'next' }],
+    })
+    expect(actLabels).toEqual(expect.arrayContaining(['pass', 'fail', 'again', 'done', 'next']))
+  })
 })

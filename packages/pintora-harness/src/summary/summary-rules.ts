@@ -1,6 +1,6 @@
-import { HarnessFinding } from '../inspection/findings'
 import { HarnessStatus } from '../contracts/harness'
 import { HarnessSummary, SummaryArtifacts, SummaryScores } from '../contracts/summary'
+import { HarnessFinding } from '../inspection/findings'
 
 type HarnessSummaryRulesInput = {
   run_id: string
@@ -10,14 +10,21 @@ type HarnessSummaryRulesInput = {
   metrics: {
     viewBox: unknown | null
     rootChildCount?: number | null
+    lineCount?: number | null
+    maxDisplayWidth?: number | null
   }
   findings: Array<Partial<HarnessFinding> & { message?: string }>
 }
 
 export function buildHarnessSummary(opts: HarnessSummaryRulesInput): HarnessSummary {
-  const status = deriveStatus(opts.metrics.viewBox, opts.metrics.rootChildCount, opts.findings)
+  const isTextOnly = Boolean(
+    opts.artifacts.ascii_metrics && !opts.artifacts.svg && opts.artifacts.metrics === 'ascii-metrics.json',
+  )
+  const status = isTextOnly
+    ? deriveTextStatus(opts.metrics.lineCount, opts.metrics.maxDisplayWidth, opts.findings)
+    : deriveStatus(opts.metrics.viewBox, opts.metrics.rootChildCount, opts.findings)
   const next_action = deriveNextAction(status, opts.artifacts.browser_png)
-  const pipeline = derivePipeline(opts.artifacts)
+  const pipeline = derivePipeline(opts.artifacts, isTextOnly)
   const top_findings = deriveTopFindings(opts.findings)
   const scores = deriveScores(status, opts.findings)
   const judgeArtifacts = collectJudgeArtifacts(opts.artifacts)
@@ -47,6 +54,17 @@ export function deriveStatus(
   findings: Array<Partial<HarnessFinding> & { message?: string }>,
 ): HarnessStatus {
   if (!viewBox || rootChildCount === 0) return 'fail'
+  if (findings.some(f => f.severity === 'error')) return 'fail'
+  return findings.length > 0 ? 'suspicious' : 'ok'
+}
+
+export function deriveTextStatus(
+  lineCount: number | null | undefined,
+  maxDisplayWidth: number | null | undefined,
+  findings: Array<Partial<HarnessFinding> & { message?: string }>,
+): HarnessStatus {
+  if (!lineCount || !maxDisplayWidth) return 'fail'
+  if (findings.some(f => f.severity === 'error')) return 'fail'
   return findings.length > 0 ? 'suspicious' : 'ok'
 }
 
@@ -56,10 +74,13 @@ function deriveNextAction(status: HarnessStatus, browserPng: string | null) {
   return browserPng ? 'human_review_or_visual_judge' : 'capture_browser'
 }
 
-function derivePipeline(artifacts: SummaryArtifacts) {
+function derivePipeline(artifacts: SummaryArtifacts, isTextOnly: boolean) {
   const pipeline: string[] = []
   if (artifacts.svg) pipeline.push('render-svg')
-  if (artifacts.metrics && artifacts.findings) pipeline.push('inspect-svg')
+  if (!isTextOnly && artifacts.metrics && artifacts.findings) pipeline.push('inspect-svg')
+  if (artifacts.text) pipeline.push('render-ascii')
+  if (artifacts.ascii_metrics && artifacts.ascii_findings) pipeline.push('inspect-ascii')
+  if (artifacts.parity) pipeline.push('check-parity')
   if (artifacts.browser_png) pipeline.push('capture-browser')
   return pipeline
 }
@@ -99,7 +120,13 @@ function deriveScores(
 }
 
 function collectJudgeArtifacts(artifacts: SummaryArtifacts) {
-  return [artifacts.svg, artifacts.browser_png, artifacts.findings, artifacts.dom_html].filter(
-    (artifact): artifact is string => artifact !== null,
-  )
+  return [
+    artifacts.svg,
+    artifacts.browser_png,
+    artifacts.findings,
+    artifacts.dom_html,
+    artifacts.text,
+    artifacts.ascii_findings,
+    artifacts.parity,
+  ].filter((artifact): artifact is string => typeof artifact === 'string' && artifact.length > 0)
 }

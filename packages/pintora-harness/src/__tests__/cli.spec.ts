@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
 describe('pintora-harness cli shell', () => {
   const originalArgv = process.argv.slice()
   const originalExitCode = process.exitCode
@@ -231,6 +230,44 @@ describe('pintora-harness cli shell', () => {
       artifactsDir: '/tmp/harness-case',
       reviewFile: '/tmp/harness-case/review.json',
       outFile: '/tmp/harness-case/review-decision.json',
+    })
+    expect(process.exitCode).toBe(0)
+  })
+
+  it('dispatches check-text to the check-text runner without importing @pintora/cli', async () => {
+    const mockRunHarnessCheckText = jest.fn(async () => ({
+      status: 'ok',
+      total: 1,
+      totalCases: 1,
+      ok: 1,
+      suspicious: 0,
+      fail: 0,
+      failedCases: 0,
+      cases: [],
+      findings: [],
+    }))
+
+    process.argv = ['node', 'pintora-harness', 'check-text', '--case', 'class.multi-rank-detour-ascii-01']
+
+    jest.mock('@pintora/cli', () => {
+      throw new Error('@pintora/cli must not be imported')
+    })
+    jest.mock('../orchestration/check-text', () => ({
+      runHarnessCheckText: mockRunHarnessCheckText,
+    }))
+
+    jest.isolateModules(() => {
+      require('../cli')
+    })
+
+    await new Promise(resolve => setImmediate(resolve))
+
+    expect(mockRunHarnessCheckText).toHaveBeenCalledWith({
+      cwd: process.cwd(),
+      caseId: 'class.multi-rank-detour-ascii-01',
+      inputFile: undefined,
+      suite: undefined,
+      outDir: undefined,
     })
     expect(process.exitCode).toBe(0)
   })

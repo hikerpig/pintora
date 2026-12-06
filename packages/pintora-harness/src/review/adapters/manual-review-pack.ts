@@ -1,6 +1,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type { HarnessReviewAdapter, HarnessReviewAdapterInput } from '../review-contracts'
+import { buildSideBySideComparisonAssets } from './side-by-side-pack'
 import { writePackDirPayload } from './pack-dir'
 
 function formatValue(value: string | null) {
@@ -50,6 +51,14 @@ export const manualReviewPackAdapter: HarnessReviewAdapter = {
       payload: input.payload,
     })
     fs.writeFileSync(path.join(resolvedPackDir, 'README.md'), buildReadme(input))
+
+    if (fs.existsSync(path.join(input.artifactsDir, 'render.txt'))) {
+      buildSideBySideComparisonAssets({
+        artifactsDir: input.artifactsDir,
+        resolvedPackDir,
+        input,
+      })
+    }
 
     return {
       adapter: 'manual-review-pack',

@@ -3,6 +3,8 @@ import type { HarnessStatus } from '../contracts/harness'
 import type { SummaryNextAction } from '../contracts/summary'
 import type { HarnessOrchestrationActionType } from '../review/apply-review-contracts'
 
+export type HarnessTarget = 'svg' | 'text' | 'both'
+
 export type RunCaseOptions = {
   cwd: string
   caseId?: string
@@ -11,6 +13,7 @@ export type RunCaseOptions = {
   baseUrl?: string
   viewport?: CaptureViewport
   enableCaptureBrowser: boolean
+  target?: HarnessTarget
 }
 
 export type RunCaseResult = {
@@ -29,6 +32,7 @@ export type RunSuiteOptions = {
   viewport?: CaptureViewport
   enableCaptureBrowser: boolean
   maxConcurrency: number
+  target?: HarnessTarget
 }
 
 export type RunSuiteCaseResult = {
