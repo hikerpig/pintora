@@ -264,27 +264,40 @@ function solveSequencePlan(model: SequenceSemanticModel, spacing: SpacingParams)
   const sectionDividers: Array<{ block: SequenceBlockModel; y: number; label: string }> = []
 
   for (let s = 0; s < events.length; s++) {
-    // Pre-hooks: block starts (outer -> inner)
-    const starts = (blocksStartingAt.get(s) ?? []).slice().sort((a, b) => a.depth - b.depth)
-    for (const b of starts) {
-      blockTopY.set(b.id, cursorY)
-      const headerText = `${b.kind} ${b.label}`.trim()
-      ops.push({
-        type: 'text',
-        x: blockLeftMap.get(b.id)! + 2,
-        y: cursorY,
-        text: headerText,
-        align: 'left',
-        layer: 'node',
-      })
-      cursorY += 2
-    }
+    // Pre-hooks: interleave block starts and section dividers by depth (outer -> inner)
+    // so an outer alt/par section divider (else/and) always precedes a nested block starting at the same slot.
+    type PreHook =
+      | { kind: 'block'; depth: number; block: SequenceBlockModel }
+      | { kind: 'section'; depth: number; block: SequenceBlockModel; label: string }
 
-    // Pre-hooks: section dividers (alt else / par and)
-    const secs = sectionsStartingAt.get(s) ?? []
-    for (const sec of secs) {
-      sectionDividers.push({ block: sec.block, y: cursorY, label: sec.label })
-      cursorY += 2
+    const preHooks: PreHook[] = [
+      ...(blocksStartingAt.get(s) ?? []).map(block => ({ kind: 'block' as const, depth: block.depth, block })),
+      ...(sectionsStartingAt.get(s) ?? []).map(sec => ({
+        kind: 'section' as const,
+        depth: sec.block.depth,
+        block: sec.block,
+        label: sec.label,
+      })),
+    ].sort((a, b) => a.depth - b.depth || (a.kind === b.kind ? 0 : a.kind === 'block' ? -1 : 1))
+
+    for (const hook of preHooks) {
+      if (hook.kind === 'block') {
+        const b = hook.block
+        blockTopY.set(b.id, cursorY)
+        const headerText = `${b.kind} ${b.label}`.trim()
+        ops.push({
+          type: 'text',
+          x: blockLeftMap.get(b.id)! + 2,
+          y: cursorY,
+          text: headerText,
+          align: 'left',
+          layer: 'node',
+        })
+        cursorY += 2
+      } else {
+        sectionDividers.push({ block: hook.block, y: cursorY, label: hook.label })
+        cursorY += 2
+      }
     }
 
     const ev = events[s]
@@ -626,11 +639,14 @@ export function compileSequenceModelToTextPlan(
   })
 
   if (opts?.maxWidth && plan.width > opts.maxWidth) {
-    plan = solveSequencePlan(model, {
+    const compactPlan = solveSequencePlan(model, {
       actorPad: 2,
       baseHeaderGap: 2,
       nestingStep: 1,
     })
+    if (compactPlan.width < plan.width) {
+      plan = compactPlan
+    }
   }
 
   return plan

@@ -104,4 +104,34 @@ sequenceDiagram
     expect(uni).toContain('done')
     expect(uni).toContain('|')
   })
+
+  it('orders outer alt else divider before a nested loop starting at the same slot', () => {
+    const code = `
+sequenceDiagram
+  alt ok
+    A->>B: pass
+  else expired
+    loop retry 3 times
+      A->>B: retry
+    end
+  end
+`
+    const lines = renderToText(code).split('\n')
+    const elseLine = lines.findIndex(l => l.includes('expired'))
+    const loopLine = lines.findIndex(l => l.includes('loop retry 3 times'))
+    expect(elseLine).toBeGreaterThanOrEqual(0)
+    expect(loopLine).toBeGreaterThan(elseLine)
+  })
+
+  it('respects @param showSequenceNumbers true in text output', () => {
+    const code = `
+sequenceDiagram
+  @param showSequenceNumbers true
+  A->>B: first
+  B-->>A: second
+`
+    const uni = renderToText(code)
+    expect(uni).toContain('1. first')
+    expect(uni).toContain('2. second')
+  })
 })

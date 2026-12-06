@@ -187,25 +187,37 @@ function connectBranchJoin(ops: TextDiagramOp[], from: Point, to: Point) {
 
 function stackBlocks(blocks: ActivityTextBlock[], labels: string[] = []): ActivityTextBlock {
   const visibleBlocks = blocks.length ? blocks : [emptyBlock()]
-  const width = Math.max(...visibleBlocks.map(block => block.width))
-  const centerX = Math.floor(width / 2)
+  const baseWidth = Math.max(...visibleBlocks.map(block => block.width))
+  const centerX = Math.floor(baseWidth / 2)
   let y = 0
-  const placed = visibleBlocks.map(block => {
-    const shifted = shiftBlock(block, centerX - block.entry.x, y)
+  let placed = visibleBlocks.map(block => {
+    const dx = centerX - block.entry.x
+    const shifted = shiftBlock(block, dx, y)
     y += block.height + STACK_GAP
-    return shifted
+    return { block: shifted, left: dx, right: dx + block.width }
   })
 
-  const ops = placed.flatMap(block => block.ops)
+  const minLeft = Math.min(0, ...placed.map(p => p.left))
+  if (minLeft < 0) {
+    const shiftRight = -minLeft
+    placed = placed.map(p => ({
+      block: shiftBlock(p.block, shiftRight, 0),
+      left: p.left + shiftRight,
+      right: p.right + shiftRight,
+    }))
+  }
+
+  const width = Math.max(baseWidth, ...placed.map(p => p.right))
+  const ops = placed.flatMap(p => p.block.ops)
   for (let i = 1; i < placed.length; i++) {
-    connect(ops, placed[i - 1].exit, placed[i].entry, labels[i - 1] || '')
+    connect(ops, placed[i - 1].block.exit, placed[i].block.entry, labels[i - 1] || '')
   }
 
   return {
     width,
     height: y - STACK_GAP,
-    entry: placed[0].entry,
-    exit: placed[placed.length - 1].exit,
+    entry: placed[0].block.entry,
+    exit: placed[placed.length - 1].block.exit,
     ops,
   }
 }
@@ -338,20 +350,34 @@ function caseBlock(c: Case, renderSteps: (steps: Step[]) => ActivityTextBlock): 
   return renderSteps(c.children)
 }
 
+function forkBarHead(): ActivityTextBlock {
+  return {
+    width: MIN_BOX_WIDTH,
+    height: 1,
+    entry: { x: Math.floor(MIN_BOX_WIDTH / 2), y: 0 },
+    exit: { x: Math.floor(MIN_BOX_WIDTH / 2), y: 0 },
+    ops: [],
+  }
+}
+
 function forkBlock(fork: Fork, renderStep: (step: Step) => ActivityTextBlock): ActivityTextBlock {
   const branches = fork.branches.map((branch: Step<ForkBranch>) => ({
     label: '',
     block: renderStep(branch),
   }))
-  const block = branchBlock(branches, boxBlock('fork'))
-  const ops = block.ops.filter(op => !(op.type === 'text' && op.text === 'fork'))
-  ops.push(v2Line({ x: 1, y: 1 }, { x: block.width - 2, y: 1 }))
+  const block = branchBlock(branches, forkBarHead())
+  const ops = block.ops.slice()
+  ops.push(v2Line({ x: 1, y: 0 }, { x: block.width - 2, y: 0 }))
   if (!fork.shouldMerge) ops.push(v2Line({ x: 1, y: block.exit.y }, { x: block.width - 2, y: block.exit.y }))
   return { ...block, ops }
 }
 
-function groupBlock(group: AGroup, renderSteps: (steps: Step[]) => ActivityTextBlock): ActivityTextBlock {
-  const child = renderSteps(group.children)
+function groupBlock(
+  group: AGroup,
+  renderSteps: (steps: Step[], parentHasNext?: boolean) => ActivityTextBlock,
+  hasNext = false,
+): ActivityTextBlock {
+  const child = renderSteps(group.children, hasNext)
   const label = group.label || group.name
   const width = Math.max(child.width + FRAME_PAD_X * 2, stringCellWidth(label) + 4)
   const shiftedChild = shiftBlock(child, Math.floor((width - child.width) / 2), FRAME_PAD_TOP)
@@ -411,9 +437,9 @@ export function toActivityTextDiagramPlan(ir: ActivityDiagramIR): TextDiagramPla
 
   const arrowLabelByTarget = new Map(ir.arrowLabels.map(label => [label.target, label.text]))
 
-  const renderSteps = (steps: Step[]) =>
+  const renderSteps = (steps: Step[], parentHasNext = false) =>
     stackBlocks(
-      steps.map((step, index) => renderStep(step, { hasNext: index < steps.length - 1 })),
+      steps.map((step, index) => renderStep(step, { hasNext: index < steps.length - 1 || parentHasNext })),
       steps.map(step => arrowLabelByTarget.get((step.value as { id?: string }).id) || ''),
     )
 
@@ -439,7 +465,7 @@ export function toActivityTextDiagramPlan(ir: ActivityDiagramIR): TextDiagramPla
         block = caseBlock(step.value as Case, renderSteps)
         break
       case 'group':
-        block = groupBlock(step.value as AGroup, renderSteps)
+        block = groupBlock(step.value as AGroup, renderSteps, opts.hasNext || false)
         break
       case 'keyword':
         block = keywordBlock(step.value as Keyword)

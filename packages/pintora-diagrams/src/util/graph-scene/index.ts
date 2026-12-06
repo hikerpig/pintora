@@ -40,12 +40,15 @@ export function compileGraphSceneToTextPlan(scene: GraphScene, opts?: TextArtist
   })
 
   if (opts?.maxWidth && plan.width > opts.maxWidth) {
-    plan = runPipeline(scene, {
+    const compactPlan = runPipeline(scene, {
       ranksep: baseRanksep,
       nodesep: 2,
       edgesep: 1,
       noteGap: 1,
     })
+    if (compactPlan.width < plan.width) {
+      plan = compactPlan
+    }
   }
 
   return plan

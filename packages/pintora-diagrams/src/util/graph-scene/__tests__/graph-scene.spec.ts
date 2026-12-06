@@ -315,4 +315,58 @@ describe('TextGraphBackend (GraphScene pipeline)', () => {
       }
     },
   )
+
+  it('never pierces source/target boxes, preserves terminal arrow direction, and never widens on maxWidth retry in LR diamond', () => {
+    const scene: GraphScene = {
+      direction: 'LR',
+      nodes: [
+        { kind: 'box', id: 'Entity', lines: ['Entity'] },
+        { kind: 'box', id: 'Auditable', lines: ['Auditable'] },
+        { kind: 'box', id: 'Serializable', lines: ['Serializable'] },
+        { kind: 'box', id: 'Document', lines: ['Document'] },
+      ],
+      notes: [],
+      edges: [
+        { id: 'e1', from: 'Auditable', to: 'Entity', stroke: 'solid', endMarker: 'triangle' },
+        { id: 'e2', from: 'Serializable', to: 'Entity', stroke: 'solid', endMarker: 'triangle' },
+        { id: 'e3', from: 'Document', to: 'Auditable', stroke: 'solid', endMarker: 'triangle' },
+        { id: 'e4', from: 'Document', to: 'Serializable', stroke: 'solid', endMarker: 'triangle' },
+        { id: 'e5', from: 'Entity', to: 'Document', stroke: 'solid', endMarker: 'arrow', label: 'metadata' },
+      ],
+    }
+
+    const measured = measureGraphScene(scene)
+    const solved = solveEnvelopeDagre(measured, { ranksep: 3, nodesep: 4, edgesep: 2, noteGap: 2 })
+    const unpacked = unpackEnvelopes(solved)
+    const routed = routeSceneEdges(unpacked)
+    const compacted = compactSceneGaps(routed)
+
+    const allBoxes = Array.from(compacted.nodeBoxes.values())
+    for (const re of compacted.routedEdges) {
+      for (let i = 1; i < re.route.length; i++) {
+        const p1 = re.route[i - 1]
+        const p2 = re.route[i]
+        const minX = Math.min(p1.x, p2.x)
+        const maxX = Math.max(p1.x, p2.x)
+        const minY = Math.min(p1.y, p2.y)
+        const maxY = Math.max(p1.y, p2.y)
+        for (const box of allBoxes) {
+          const hits = minX <= box.right && maxX >= box.left && minY <= box.bottom && maxY >= box.top
+          expect(hits).toBe(false)
+        }
+      }
+    }
+
+    // e1 (Auditable -> Entity) must arrive horizontally into Entity's right wall (pointing left)
+    const e1 = compacted.routedEdges.find(re => re.measuredEdge.edge.id === 'e1')!
+    const last = e1.route[e1.route.length - 1]
+    const prev = e1.route[e1.route.length - 2]
+    expect(last.y).toBe(prev.y)
+    expect(last.x).toBeLessThan(prev.x)
+
+    // maxWidth retry must never produce a wider plan than default
+    const basePlan = compileGraphSceneToTextPlan(scene)
+    const compactPlan = compileGraphSceneToTextPlan(scene, { maxWidth: 50 })
+    expect(compactPlan.width).toBeLessThanOrEqual(basePlan.width)
+  })
 })

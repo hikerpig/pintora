@@ -192,6 +192,21 @@ function buildSideChannelDetour(
   return undefined
 }
 
+function preservesTerminalDirections(route: GridPoint[], sourceWall: Wall, targetWall: Wall): boolean {
+  if (route.length < 2) return false
+  const sOut = outwardVector(sourceWall)
+  const tOut = outwardVector(targetWall)
+  const sDx = Math.sign(route[1].x - route[0].x)
+  const sDy = Math.sign(route[1].y - route[0].y)
+  if (sDx !== sOut.x || sDy !== sOut.y) return false
+
+  const last = route[route.length - 1]
+  const prev = route[route.length - 2]
+  const eDx = Math.sign(last.x - prev.x)
+  const eDy = Math.sign(last.y - prev.y)
+  return eDx === -tOut.x && eDy === -tOut.y
+}
+
 function buildOrthogonalBetweenPorts(
   start: GridPoint,
   sourceWall: Wall,
@@ -260,7 +275,10 @@ function buildOrthogonalBetweenPorts(
   // Attempt 1: Dagre-guided interior waypoints
   if (interiorWaypoints.length > 0) {
     const dagreRoute = simplifyRoute(manhattanize([start, startStub, ...interiorWaypoints, endStub, end]))
-    if (!routePiercesObstacles(dagreRoute, obstacleBoxes)) {
+    if (
+      preservesTerminalDirections(dagreRoute, sourceWall, targetWall) &&
+      !routePiercesObstacles(dagreRoute, obstacleBoxes)
+    ) {
       return dagreRoute
     }
   }
@@ -618,8 +636,16 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
     } else {
       const start = startPorts.get(idx) ?? wallPortPoint(sourceBox, sourceWall, sourceBox.centerX)
       const end = endPorts.get(idx) ?? wallPortPoint(targetBox, targetWall, targetBox.centerX)
+      const boxesOverlap =
+        sourceBox.left <= targetBox.right &&
+        sourceBox.right >= targetBox.left &&
+        sourceBox.top <= targetBox.bottom &&
+        sourceBox.bottom >= targetBox.top
       const obstacleBoxes = [
-        ...concreteNodeEntries.filter(entry => entry.id !== edge.from && entry.id !== edge.to).map(entry => entry.box),
+        ...(boxesOverlap
+          ? concreteNodeEntries.filter(entry => entry.id !== edge.from && entry.id !== edge.to)
+          : concreteNodeEntries
+        ).map(entry => entry.box),
         ...allNoteBoxes,
       ]
       route = buildOrthogonalBetweenPorts(

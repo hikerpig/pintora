@@ -208,6 +208,7 @@ export function buildSequenceSemanticModel(ir: SequenceDiagramIR, conf?: Partial
 
   let slot = 0
   let sequenceNumber = 1
+  const showSequenceNumbers = Boolean(ir.showSequenceNumbers || conf?.showSequenceNumbers)
   let blockCounter = 0
   const openBlockStack: OpenBlockFrame[] = []
   const openActivationsByActor = new Map<string, Array<{ startSlot: number; level: number }>>()
@@ -285,7 +286,7 @@ export function buildSequenceSemanticModel(ir: SequenceDiagramIR, conf?: Partial
         toActorId: msg.to,
         isSelf: msg.from === msg.to,
         text: msg.text || '',
-        sequenceNumber: ir.showSequenceNumbers ? sequenceNumber : undefined,
+        sequenceNumber: showSequenceNumbers ? sequenceNumber : undefined,
         arrow,
       })
       sequenceNumber += 1
