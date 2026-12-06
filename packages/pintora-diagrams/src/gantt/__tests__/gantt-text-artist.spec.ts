@@ -37,6 +37,34 @@ gantt
     expect(asc).toContain('=')
     expect(asc).toContain('#')
     expect(asc).toContain('*')
-    expect(asc).not.toMatch(/[█▓◆┌┐└┘─│┆]/)
+    expect(asc).not.toMatch(/[█▓▒◆┌┐└┘─│┆]/)
+  })
+
+  it('distinguishes crit tasks and shrinks timeline width when maxWidth is set', () => {
+    const code = `
+gantt
+  title Sprint
+  dateFormat YYYY-MM-DD
+  section Core
+  "Design"   : done, t1, 2026-05-01, 5d
+  "Hotfix"   : crit, t2, after t1, 6d
+  "Feature"  : t3, after t2, 6d
+`
+    const uni = renderToText(code, { charset: 'unicode' })
+    expect(uni).toContain('▓')
+    expect(uni).toContain('▒')
+    expect(uni).toContain('█')
+
+    const asc = renderToText(code, { charset: 'ascii' })
+    expect(asc).toContain('=')
+    expect(asc).toContain('!')
+    expect(asc).toContain('#')
+    expect(asc).not.toMatch(/[█▓▒◆┌┐└┘─│┆]/)
+
+    const defaultWidth = Math.max(...uni.split('\n').map(l => l.length))
+    const compact = renderToText(code, { charset: 'unicode', maxWidth: 60 })
+    const compactWidth = Math.max(...compact.split('\n').map(l => l.length))
+    expect(compactWidth).toBeLessThan(defaultWidth)
+    expect(compactWidth).toBeLessThanOrEqual(60)
   })
 })

@@ -10,7 +10,7 @@ import { HarnessFinding } from '../findings'
 
 type CardinalDir = 'R' | 'L' | 'D' | 'U'
 
-const NON_ASCII_DIAGRAM_GLYPH_RE = /[┌┐└┘╭╮╰╯├┤┬┴┼─│═║┃╌┆▶◀▼▲▷◁▽△◆◇○╟╢╤╧█▓✕●◉]/
+const NON_ASCII_DIAGRAM_GLYPH_RE = /[┌┐└┘╭╮╰╯├┤┬┴┼─│═║┃╌┆▶◀▼▲▷◁▽△◆◇○╟╢╤╧█▓▒✕●◉]/
 
 const UNICODE_ENDPOINT_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Record<CardinalDir, string>> = {
   arrow: { R: '▶', L: '◀', D: '▼', U: '▲' },

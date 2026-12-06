@@ -118,10 +118,10 @@ const ASCII_MARKERS: Record<Exclude<TextEndpointMarker, 'none'>, Record<Cardinal
     U: { inner: '^' },
   },
   triangle: {
-    R: { inner: '>' },
-    L: { inner: '<' },
-    D: { inner: 'v' },
-    U: { inner: '^' },
+    R: { outer: '|', inner: '>' },
+    L: { outer: '|', inner: '<' },
+    D: { outer: '-', inner: 'v' },
+    U: { outer: '-', inner: '^' },
   },
   diamond: {
     R: { inner: '*' },

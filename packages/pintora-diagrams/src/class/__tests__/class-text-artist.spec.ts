@@ -60,4 +60,20 @@ classDiagram
     expect(uni).toContain('Order')
     expect(uni).toContain('owns')
   })
+
+  it('distinguishes inheritance triangle from association arrow in ascii charset', () => {
+    const code = `
+classDiagram
+  @param layoutDirection LR
+  class Base
+  class Child
+  class Target
+  Base <|-- Child
+  Child --> Target
+`
+    const asc = renderToText(code, { charset: 'ascii' })
+    expect(asc).toContain('|>')
+    expect(asc).toContain('->')
+    expect(asc).not.toMatch(/[┌┐└┘─│▶◀▷◁]/)
+  })
 })

@@ -16,14 +16,17 @@ const SECTION_PREFIX = '['
 const SECTION_SUFFIX = ']'
 const BAR_CHAR_UNICODE = '█'
 const DONE_BAR_CHAR_UNICODE = '▓'
+const CRIT_BAR_CHAR_UNICODE = '▒'
 const MILESTONE_CHAR_UNICODE = '◆'
 const BAR_CHAR_ASCII = '#'
 const DONE_BAR_CHAR_ASCII = '='
+const CRIT_BAR_CHAR_ASCII = '!'
 const MILESTONE_CHAR_ASCII = '*'
 
 type GanttTextPlanOptions = {
   conf?: Partial<GanttConf>
   charset?: TextCharset
+  maxWidth?: number
 }
 
 type TextTask = Task & {
@@ -153,6 +156,10 @@ function pushTaskOps(
     ? charset === 'ascii'
       ? DONE_BAR_CHAR_ASCII
       : DONE_BAR_CHAR_UNICODE
+    : hasTag(task, 'CRIT')
+    ? charset === 'ascii'
+      ? CRIT_BAR_CHAR_ASCII
+      : CRIT_BAR_CHAR_UNICODE
     : charset === 'ascii'
     ? BAR_CHAR_ASCII
     : BAR_CHAR_UNICODE
@@ -211,8 +218,14 @@ export function toGanttTextDiagramPlan(ir: GanttIR, options: GanttTextPlanOption
   const { start, end } = getTimeBounds(tasks)
   const conf = options.conf || {}
   const ticks = getTimelineTicks(ir, conf, start, end)
-  const timelineWidth = getTimelineWidth(ticks, tasks)
   const labelWidth = Math.max(maxTaskTextWidth(tasks) + 2, 8)
+  let timelineWidth = getTimelineWidth(ticks, tasks)
+  if (options.maxWidth) {
+    const availableTimeline = options.maxWidth - labelWidth - LABEL_GAP
+    if (availableTimeline < timelineWidth) {
+      timelineWidth = Math.max(MIN_TIMELINE_WIDTH, availableTimeline)
+    }
+  }
   const width = Math.max(labelWidth + LABEL_GAP + timelineWidth, title ? stringCellWidth(title) : 0)
   const timelineLeft = labelWidth + LABEL_GAP
   const timeScale = scaleTime()
@@ -274,7 +287,7 @@ export function toGanttTextDiagramPlan(ir: GanttIR, options: GanttTextPlanOption
 export const ganttTextArtist: IDiagramTextArtist<GanttIR, GanttConf> = {
   drawText(ir: GanttIR, config?: GanttConf, opts?: TextArtistOptions): TextDiagramPlan {
     const conf = getConf(ir, config)
-    return toGanttTextDiagramPlan(ir, { conf, charset: opts?.charset })
+    return toGanttTextDiagramPlan(ir, { conf, charset: opts?.charset, maxWidth: opts?.maxWidth })
   },
 }
 

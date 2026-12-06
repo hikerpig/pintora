@@ -16,7 +16,13 @@ export function normalizeGraphDirection(dir?: string): 'TB' | 'BT' | 'LR' | 'RL'
 
 export function endpointMarkerSpan(marker?: TextEndpointMarker): 0 | 1 | 2 {
   if (!marker || marker === 'none') return 0
-  if (marker === 'er-one' || marker === 'er-one-many' || marker === 'er-zero-one' || marker === 'er-zero-many') {
+  if (
+    marker === 'triangle' ||
+    marker === 'er-one' ||
+    marker === 'er-one-many' ||
+    marker === 'er-zero-one' ||
+    marker === 'er-zero-many'
+  ) {
     return 2
   }
   return 1

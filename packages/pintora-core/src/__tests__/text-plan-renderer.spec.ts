@@ -159,7 +159,7 @@ describe('renderTextDiagramPlan v2', () => {
     const asc = renderTextDiagramPlan(plan, { charset: 'ascii' }).split('\n')
     expect(asc[0]).toBe('*---->  -')
     expect(asc[1]).toBe('o----)  o')
-    expect(asc[2]).toBe('x---->  |')
+    expect(asc[2]).toBe('x---|>  |')
     expect(asc[3]).toBe('o---||  |')
     expect(asc[4]).toBe('>---o|  o')
     expect(asc[5]).toBe('>o--o<  ^')
