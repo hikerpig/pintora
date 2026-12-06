@@ -1,37 +1,45 @@
 # Architecture Overview
 
-## Data flow
+## Dual-Target Data Flow
 
-```
+```text
 text (DSL)
    │  parser (nearley)
    ▼
-IR / AST
-   │  artist
-   ▼
-Mark tree (draw instructions)
-   │  renderer
-   ▼
+DiagramIR / Shared Topology / SemanticModel
+   ├────────────────────────────────────┬──────────────────────────────────┐
+   ▼ (Graphic target)                   ▼ (Text target — 100% zero DOM)
+GraphicArtist.draw()                 TextArtist.drawText()
+   │                                    │
+   ▼                                    ▼
+GraphicsIR (Mark tree)               TextDiagramPlan v2
+   │                                    │
+   ▼                                    ▼
+SvgRenderer / CanvasRenderer         renderTextDiagramPlan(plan, { charset })
+   │                                    ├─► renderToText() / @pintora/cli .txt
+   ▼                                    └─► AsciiRenderer (<pre>)
 SVG / Canvas / PNG
 ```
 
-## Package graph
+## Package Graph
 
-- `@pintora/core` — interfaces, theme, config, diagram registry.
-- `@pintora/diagrams` — depends on core; registers every diagram type.
-- `@pintora/renderer` — consumes the Mark tree; produces SVG or Canvas output.
-- `@pintora/standalone` — aggregates the three above plus a parse entry point.
-- `@pintora/cli` — Node command-line wrapper.
+- `@pintora/core` — interfaces (`IDiagram`, `IDiagramArtist`, `IDiagramTextArtist`), theme, config, diagram registry, grapheme cell-width metrics, `TextCanvas`, `renderTextDiagramPlan`, `parseAndDraw`, `parseAndDrawText`, and `renderToText`.
+- `@pintora/diagrams` — depends on core; registers all 8 diagram types (`sequence`, `er`, `component`, `activity`, `mindmap`, `gantt`, `dot`, `class`) with both graphic `artist` and zero-DOM `textArtist`, plus shared `GraphScene` / `TextGraphBackend`.
+- `@pintora/renderer` — consumes `GraphicsIR` for SVG/Canvas and mounts plain-text output via `AsciiRenderer` / `mountAsciiText`.
+- `@pintora/standalone` — aggregates core, diagrams, and renderer; routes `renderTo({ renderer: 'ascii' })` directly through `renderToText`.
+- `@pintora/cli` — Node command-line wrapper supporting PNG, JPEG, SVG, and zero-DOM `.txt` (`--charset unicode|ascii`).
 - `@pintora/target-wintercg` — WinterCG-compatible build target.
-- `development-kit` and `test-shared` — internal tooling.
+- `@pintora/harness`, `development-kit`, and `test-shared` — inspection/parity harness and internal tooling.
 
-## Key extension points
+## Key Extension Points
 
-- `pintora.registerDiagram(name, { parser, artist, configKey })` — add a new diagram.
+- `diagramRegistry.registerDiagram(name, { pattern, parser, artist, textArtist, configKey, clear })` — add a new diagram.
 - `getConfig().themeConfig` — read theme tokens (do not hard-code colors).
-- Mark types — see `@pintora/core/src/type.ts`.
+- `getConfig().core.textRenderer` — global plain-text charset (`'unicode' | 'ascii'`) and optional `maxWidth`.
+- Mark and `TextDiagramPlan` types — see `packages/pintora-core/src/types/graphics.ts`.
 
-## See also
+## See Also
 
+- [ASCII / Plain-Text Plan Authoring](../ascii-text-plan-authoring.md)
 - [Three-piece diagram pattern](../patterns/diagram-three-piece.md)
 - [Glossary](../glossary.md)

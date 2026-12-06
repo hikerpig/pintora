@@ -19,17 +19,14 @@
 | `src/gantt/`     | Gantt diagram                                |
 | `src/dot/`       | DOT diagram                                  |
 | `src/class/`     | Class diagram                                |
-| `src/usecase/`   | Use-case diagram                             |
 | `src/util/`      | Cross-diagram helpers (layout, text, shape). |
 | `src/__tests__/` | Integration snapshot tests.                  |
 
-## ASCII text plans
+## ASCII / Plain-Text Plans
 
-When emitting `rendererData.ascii.plan`, follow
-[`../../.ai/docs/ascii-text-plan-authoring.md`](../../.ai/docs/ascii-text-plan-authoring.md).
-Use shared helpers from `src/util/text-diagram.ts` instead of duplicating text
-measurement, op builders, route snapping, or route drawing inside individual
-diagrams.
+Each diagram registers a zero-DOM `textArtist` (`src/<type>/text-artist.ts`) emitting `TextDiagramPlan` v2 ops. Follow [`../../.ai/docs/ascii-text-plan-authoring.md`](../../.ai/docs/ascii-text-plan-authoring.md):
+- Graph-family diagrams (`class`, `er`, `component`, `dot`) compile through `src/util/graph-scene/` (`GraphScene` -> `compileGraphSceneToTextPlan`).
+- Use `stringCellWidth` from `@pintora/core` instead of duplicating width helpers.
 
 ## Conventions (the diagram triple)
 

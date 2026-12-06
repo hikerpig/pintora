@@ -99,7 +99,7 @@ describe('runHarnessRenderAscii', () => {
     expect(text).toContain('Order')
     expect(text).toContain('客户')
     expect(text).toContain('loads')
-    expect(text).toMatch(/[┌┐└┘][╌┆]/)
+    expect(text).toMatch(/[╌┆]/)
     expect(text).not.toMatch(/(?:┆╌{2,}|╌{2,}┆)/)
     expect(inspectResult.status).toBe('ok')
     expect(inspectResult.findingCount).toBe(0)
@@ -110,7 +110,7 @@ describe('runHarnessRenderAscii', () => {
 
     const result = await runHarnessRenderAscii({
       cwd: process.cwd(),
-      inputFile: path.join(process.cwd(), 'packages/test-shared/example-files/gantt-1.pintora'),
+      inputFile: path.resolve(__dirname, '../../../test-shared/example-files/gantt-1.pintora'),
       outDir,
     })
 

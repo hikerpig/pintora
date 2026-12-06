@@ -1,119 +1,44 @@
-# ASCII Text Plan Authoring
+# ASCII / Plain-Text Plan Authoring (`TextDiagramPlan` v2)
 
-`TextDiagramPlan` is the grid-native ASCII drawing contract shared by
-`pintora-core`, `pintora-diagrams`, and `pintora-renderer`.
+`TextDiagramPlan` v2 is the grid-native, zero-DOM text drawing contract shared by
+`@pintora/core`, `@pintora/diagrams`, `@pintora/renderer`, `@pintora/standalone`,
+and `@pintora/cli`.
 
-Use it when a diagram can emit stable cell coordinates directly instead of
-asking the ASCII renderer to recover structure from SVG geometry.
+Each diagram registers an independent `textArtist: IDiagramTextArtist<IR, Conf>`
+alongside its graphic `artist`, so `parseAndDrawText` and `renderToText` execute
+without JSDOM, Canvas font metrics, or SVG `Mark` construction.
 
-## Boundary
+## Boundary & Core Contract
 
-`TextDiagramPlan` is an already-laid-out drawing plan, not a layout engine.
-Diagram packages own diagram-specific degradation and layout decisions. The
-renderer only draws generic text, rect, fill, and axis-aligned line ops.
+`TextDiagramPlan` is an already-laid-out integer-cell drawing plan:
 
-The shared type is defined in
-`packages/pintora-core/src/types/graphics.ts:51`.
+- Types live in `packages/pintora-core/src/types/graphics.ts`:
+  - `box`: `{ type: 'box', x, y, width, height, stroke?, cornerStyle?, opaque?, dividers?, layer? }`
+  - `line`: `{ type: 'line', from, to, stroke?, startMarker?, endMarker?, layer? }` (strictly orthogonal)
+  - `fill`: `{ type: 'fill', x, y, width, height, char, layer? }`
+  - `text`: `{ type: 'text', x, y, text, align?, layer? }`
+- Layers sort deterministically: `'bg' -> 'edge' -> 'node' -> 'overlay'`.
+- Closed `TextEndpointMarker` vocabulary (12 values):
+  `'none' | 'arrow' | 'open-arrow' | 'triangle' | 'diamond' | 'open-diamond' | 'cross' | 'circle' | 'er-one' | 'er-zero-one' | 'er-many' | 'er-zero-many'`.
+- Renderer lives in `packages/pintora-core/src/util/text-plan-renderer.ts` (`renderTextDiagramPlan(plan, { charset })`) backed by the wide-grapheme-safe `TextCanvas` (`packages/pintora-core/src/util/text-canvas.ts`).
+- Single-source grapheme display width lives in `packages/pintora-core/src/util/text-grid-metric.ts` (`stringCellWidth`, `graphemeCellWidth`, `splitGraphemes`). Always import from `@pintora/core`; never duplicate local `widthOf` helpers.
 
-The generic renderer path is
-`packages/pintora-renderer/src/renderers/ascii/text-plan-renderer.ts:80`.
+## Authoring Rules
 
-## Diagrams-Side Helpers
+- Never emit structural box-drawing, corner, or arrow/marker glyphs inside `TextDiagramTextOp.text`. Use `box`, `line`, `fill`, and `TextEndpointMarker` so both `charset: 'unicode'` and `charset: 'ascii'` degrade cleanly.
+- Lines must be strictly horizontal or vertical (`from.x === to.x || from.y === to.y`).
+- Orthogonal turns and joins must share the same pivot cell (`┌──`, not `│──`).
+- For decision diamonds/heads, use `box` with `cornerStyle: 'sloped'` (`/` `\` corners and `<` `>` waist).
+- For `maxWidth`: perform at most one compact-spacing retry; never crop columns, and emit `logger.warn(...)` if intrinsic content still exceeds `maxWidth`.
 
-When authoring plans inside `packages/pintora-diagrams`, prefer
-`packages/pintora-diagrams/src/util/text-diagram.ts:1` over local helpers.
+## Shared Diagram Backends
 
-Current helpers:
-
-| Helper                                 | Use                                                                            |
-| -------------------------------------- | ------------------------------------------------------------------------------ |
-| `widthOf`                              | Measure CJK-aware text width in cells.                                         |
-| `textOp`, `lineOp`, `rectOp`, `fillOp` | Build `TextDiagramOp` values consistently.                                     |
-| `alignedTextLeft`                      | Convert an aligned text anchor to its real left cell.                          |
-| `measureTextDiagramOps`                | Compute final plan width and height from emitted ops.                          |
-| `roundPoint`, `midpoint`               | Normalize graph-layout points into integer cell points.                        |
-| `manhattanize`                         | Convert a point list into orthogonal route segments.                           |
-| `snapRouteEndpoints`                   | Move route endpoints just outside source and target boxes.                     |
-| `drawRoute`                            | Convert an orthogonal route into line ops and attach heads only to route ends. |
-| `translateTextDiagramOps`              | Compose local block coordinates into parent coordinates.                       |
-
-Do not duplicate these per diagram. If a new diagram needs the same geometry or
-measurement behavior, add or extend the shared helper and cover it with
-`packages/pintora-diagrams/src/util/__tests__/text-diagram.spec.ts`.
-
-## Drawing Rules
-
-- Lines must be horizontal or vertical. Non-axis-aligned line ops are rejected
-  by `packages/pintora-renderer/src/renderers/ascii/text-plan-renderer.ts:68`.
-- Orthogonal turns and joins must share the same pivot cell. Adjacent glyphs
-  like `│──` or `──│` are malformed because the renderer cannot infer whether
-  the intended glyph is `┌`, `┐`, `└`, or `┘`.
-- Shared pivot cells are merged from direction sets, not from the visible glyph
-  alone. This preserves endpoint direction: a horizontal endpoint plus a
-  downward vertical line becomes `┌` or `┐`, not `┬`.
-- Text has higher visual priority than plain line drawing. A plan that places
-  text on planned line cells is suspicious and should be represented with
-  explicit spacing or label lanes instead of relying on overwrites.
-- Rects are still the canonical representation for action-like boxes. Decision
-  heads should use a visually distinct frame, such as the sloped `/...\\`,
-  `< label >`, `\\.../` shape used by activity `if` and `switch`.
-
-Malformed corner:
-
-```text
-│────────
-```
-
-Preferred plan geometry shares the corner cell and lets the renderer choose the
-glyph:
-
-```text
-┌────────
-```
-
-## Route Guidelines
-
-Use `manhattanize` and `snapRouteEndpoints` for graph-layout routes that come
-from dagre or similar layout engines. Use `drawRoute` to emit the actual line
-ops.
-
-`drawRoute` intentionally places arrowheads only on the first and last drawable
-segments. Intermediate segments should remain plain line ops so route bends do
-not acquire accidental heads.
-
-Keep relationship-specific labels and markers in diagram-owned layout structs.
-Generic helpers know boxes and points; they should not learn ER, Component,
-Sequence, or Activity concepts.
-
-## Activity Block Conventions
-
-Activity text plans build nested blocks with local coordinates. Use
-`translateTextDiagramOps` when composing child blocks.
-
-Activity-specific conventions built on the generic drawing rules:
-
-- `if` and `switch` use the same decision head block so they do not look like
-  ordinary actions.
-- Decision branch connectors first leave the head vertically, then fan out on a
-  shared horizontal bus.
-- Branch starts and joins use shared pivot cells so top buses render as
-  `┌──┴──┐` / `┌──┼──┐` and merge buses render as `└──┴──┘`.
-- Terminal `switch` blocks do not draw a merge bus below the branch action
-  boxes.
+- **Graph family (`class`, `er`, `component`, `dot`)**: Map `DiagramIR` to `GraphScene` and compile via `compileGraphSceneToTextPlan(scene, opts)` in `packages/pintora-diagrams/src/util/graph-scene/` (6-stage pipeline: measure -> envelope Dagre -> unpack -> multi-port route -> pure empty-slice compact -> emit v2 plan).
+- **Sequence (`sequence`)**: Build `SequenceSemanticModel` in `packages/pintora-diagrams/src/sequence/semantic-model.ts` and solve via the pure grid constraint solver in `packages/pintora-diagrams/src/sequence/text-artist.ts`.
+- **Structured block / tree / timeline (`activity`, `mindmap`, `gantt`)**: Use dedicated DOM-free planners emitting `TextDiagramPlan` v2 ops (`packages/pintora-diagrams/src/<type>/text-artist.ts`).
+- Every enum mapping (`Relation`, `Cardinality`, `LineType`, `DOTShapeType`, `LINETYPE`, etc.) must use `Record<EnumType, TargetType>` without a `default` branch so new grammar variants fail `tsc` until mapped.
 
 ## Testing
 
-Useful test split:
-
-- `packages/pintora-diagrams`: test diagram semantics to diagram-specific text
-  layout, and diagram layout to `TextDiagramPlan`.
-- `packages/pintora-diagrams/src/util/__tests__/text-diagram.spec.ts`: test
-  shared helper behavior.
-- `packages/pintora-renderer`: test generic `TextDiagramPlan` rendering.
-- End-to-end DSL tests stay as regression coverage for real diagrams.
-
-For focused ASCII plan changes, run the affected diagram tests plus:
-
-```bash
-pnpm exec jest packages/pintora-diagrams/src/util/__tests__/text-diagram.spec.ts packages/pintora-renderer/src/renderers/ascii/__tests__/text-plan-renderer.spec.ts --runInBand
-```
+- Every diagram should include a zero-DOM `packages/pintora-diagrams/src/<type>/__tests__/<type>-text-artist.spec.ts` with `/** @jest-environment node */` verifying both `unicode` and `ascii` charsets via `renderToText`.
+- `@pintora/harness` validates model-driven SVG vs Unicode vs ASCII label parity in `packages/pintora-harness/src/__tests__/label-parity.spec.ts`.

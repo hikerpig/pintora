@@ -199,15 +199,20 @@ export async function renderHarnessSvg(opts: HarnessRenderSvgOptions) {
   }
 }
 
-export async function renderHarnessAscii(opts: HarnessRenderOptions) {
+export async function renderHarnessAscii(opts: HarnessRenderOptions & { charset?: 'unicode' | 'ascii' }) {
   registerDiagramsForAscii()
   const { core } = loadPintoraWorkspaceRuntime()
   const res = core.parseAndDrawText(opts.code, {
     config: opts.pintoraConfig,
+    charset: opts.charset,
   })
   const plan = res?.plan || null
-  const text = plan ? core.renderTextDiagramPlan(plan) : ''
-  return { text, plan }
+  const text = plan ? core.renderTextDiagramPlan(plan, { charset: opts.charset ?? 'unicode' }) : ''
+  const asciiText = core.renderToText(opts.code, {
+    config: opts.pintoraConfig,
+    charset: 'ascii',
+  })
+  return { text, asciiText, plan, diagramIR: res?.diagramIR }
 }
 
 function registerDiagramsForAscii() {
@@ -216,50 +221,5 @@ function registerDiagramsForAscii() {
   Object.keys(diagrams.DIAGRAMS).forEach(name => {
     if (core.diagramRegistry.getDiagram(name)) return
     core.diagramRegistry.registerDiagram(name, diagrams.DIAGRAMS[name as keyof typeof diagrams.DIAGRAMS])
-  })
-}
-
-function prepareAsciiRender(opts: HarnessRenderOptions) {
-  const dom = new JSDOM('<!DOCTYPE html><body></body>')
-  const document = dom.window.document
-  const container = document.createElement('div')
-  container.id = 'pintora-harness-ascii-container'
-
-  const patcher = new GlobalPatcher()
-  patcher.set('window', dom.window as unknown as typeof globalThis.window)
-  patcher.set('document', document as unknown as typeof globalThis.document)
-  patcher.set('CanvasPattern', CanvasPattern as unknown as typeof globalThis.CanvasPattern)
-  const restoreCanvas = patchWindowCanvas(dom.window)
-  ;(dom.window as unknown as { devicePixelRatio: number }).devicePixelRatio = 2
-
-  registerDiagramsForAscii()
-
-  return new Promise<{ renderer: IRenderer; cleanup(): void }>((resolve, reject) => {
-    try {
-      const { core, renderer: rendererRuntime } = loadPintoraWorkspaceRuntime()
-      const drawResult = core.parseAndDraw(opts.code, {
-        containerSize: opts.width ? { width: opts.width } : { width: 800 },
-        config: opts.pintoraConfig as PintoraConfig,
-      })
-      if (!drawResult) throw new Error('Failed to parse and draw diagram for ASCII harness render')
-
-      rendererRuntime.render(drawResult.graphicIR, {
-        container,
-        renderer: 'ascii' as RenderOptions['renderer'],
-        onRender(renderer) {
-          resolve({
-            renderer,
-            cleanup() {
-              restoreCanvas()
-              patcher.restore()
-            },
-          })
-        },
-      })
-    } catch (error) {
-      restoreCanvas()
-      patcher.restore()
-      reject(error)
-    }
   })
 }

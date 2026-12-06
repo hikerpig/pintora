@@ -33,7 +33,7 @@ pnpm --filter @pintora/diagrams gen-parser
 
 This produces `parser.ts` alongside `parser.ne`. Commit both.
 
-### 4. Write the artist
+### 4. Write the graphic artist and text artist
 
 Create `packages/pintora-diagrams/src/<type>/artist.ts`. Use `packages/pintora-diagrams/src/mindmap/artist.ts` as a minimal reference or `packages/pintora-diagrams/src/sequence/artist.ts` as a full-featured one.
 
@@ -41,6 +41,12 @@ Rules:
 
 - Read colors from `getConfig().themeConfig`. Never hard-code hex values.
 - Emit relative coordinates. Avoid baked-in pixel offsets.
+
+Create `packages/pintora-diagrams/src/<type>/text-artist.ts` implementing `IDiagramTextArtist<IR, Conf>` (100% zero-DOM, emitting `TextDiagramPlan` v2 ops):
+
+- For node-edge graph diagrams, map `DiagramIR` to `GraphScene` and compile with `compileGraphSceneToTextPlan` from `packages/pintora-diagrams/src/util/graph-scene/`.
+- Use `stringCellWidth` from `@pintora/core` and map diagram enums exhaustively via `Record<EnumType, TargetType>`.
+- See `.ai/docs/ascii-text-plan-authoring.md` for full v2 plan rules.
 
 ### 5. Write the config
 
@@ -51,23 +57,29 @@ Create `packages/pintora-diagrams/src/<type>/config.ts` exporting `DEFAULT_CONFI
 Create `packages/pintora-diagrams/src/<type>/index.ts`:
 
 ```typescript
-import { pintora } from '@pintora/core'
+import { IDiagram } from '@pintora/core'
 import parser from './parser'
 import artist from './artist'
-import { DEFAULT_CONFIG, configKey } from './config'
+import textArtist from './text-artist'
+import { configKey } from './config'
 
-pintora.registerDiagram('<type>', {
+export const myDiagram: IDiagram = {
+  pattern: /^\s*myDiagram/,
   parser,
   artist,
+  textArtist,
   configKey,
-})
+  clear() {
+    // reset db state
+  },
+}
 ```
 
 Re-export from `packages/pintora-diagrams/src/index.ts` (and from `packages/pintora-standalone/src/index.ts` if standalone needs to ship it).
 
-### 7. Add a snapshot test
+### 7. Add snapshot and zero-DOM text-artist tests
 
-Create `packages/pintora-diagrams/src/__tests__/<type>.spec.ts` modelled on the existing per-diagram spec files in that directory.
+Create `packages/pintora-diagrams/src/<type>/__tests__/<type>-artist.spec.ts` for graphic snapshots and `packages/pintora-diagrams/src/<type>/__tests__/<type>-text-artist.spec.ts` (with `/** @jest-environment node */`) verifying `renderToText` in both `'unicode'` and `'ascii'` charsets without DOM.
 
 Run the suite:
 
