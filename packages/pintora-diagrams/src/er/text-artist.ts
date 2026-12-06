@@ -1,5 +1,5 @@
 import type { IDiagramTextArtist, TextArtistOptions, TextDiagramPlan, TextEndpointMarker } from '@pintora/core'
-import { compileGraphSceneToTextPlan } from '../util/graph-scene'
+import { compileGraphSceneToTextPlan, normalizeGraphDirection } from '../util/graph-scene'
 import type {
   CompartmentCell,
   CompartmentSection,
@@ -21,11 +21,6 @@ const ER_CARDINALITY_MARKER: Record<Cardinality, TextEndpointMarker> = {
 const ER_IDENTIFICATION_STROKE: Record<Identification, 'solid' | 'dashed'> = {
   [Identification.IDENTIFYING]: 'solid',
   [Identification.NON_IDENTIFYING]: 'dashed',
-}
-
-function mapLayoutDirection(dir?: string): GraphScene['direction'] {
-  if (dir === 'LR' || dir === 'RL' || dir === 'BT' || dir === 'TB') return dir
-  return 'TB'
 }
 
 export function erIRToGraphScene(ir: ErDiagramIR, conf: ErConf): GraphScene {
@@ -93,7 +88,7 @@ export function erIRToGraphScene(ir: ErDiagramIR, conf: ErConf): GraphScene {
 
   return {
     title: ir.title,
-    direction: mapLayoutDirection(conf.layoutDirection),
+    direction: normalizeGraphDirection(conf.layoutDirection),
     nodes,
     notes: [],
     edges,

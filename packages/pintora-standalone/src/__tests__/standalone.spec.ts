@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-empty-function */
 import { pintoraStandalone } from '../index'
 import { EXAMPLES } from '@pintora/test-shared'
 
@@ -134,6 +133,21 @@ describe('pintora standalone', () => {
 
       expect(dblclick1).toHaveBeenCalledTimes(1)
       expect(dblclick2).toHaveBeenCalledTimes(1)
+    })
+
+    it('uses zero-DOM renderToText path when core.defaultRenderer is ascii', () => {
+      const code = EXAMPLES.er.code
+      pintoraStandalone.renderTo(code, {
+        container,
+        config: {
+          core: {
+            defaultRenderer: 'ascii',
+          },
+        },
+      })
+
+      expect(container.querySelector('pre')).toBeTruthy()
+      expect(container.querySelector('svg')).toBeNull()
     })
   })
 

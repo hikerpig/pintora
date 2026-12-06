@@ -2,14 +2,6 @@ import { stringCellWidth } from '@pintora/core'
 
 export type TextDiagramPoint = { x: number; y: number }
 type TextDiagramOp = import('@pintora/core').TextDiagramOp
-type TextDiagramLineOp = import('@pintora/core').TextDiagramLineOp
-
-export type TextDiagramBox = {
-  left: number
-  top: number
-  right: number
-  bottom: number
-}
 
 export function widthOf(text: string) {
   return stringCellWidth(text)
@@ -93,77 +85,6 @@ export function manhattanize(points: TextDiagramPoint[]) {
   return route.filter((point, index) => {
     const previous = route[index - 1]
     return !previous || previous.x !== point.x || previous.y !== point.y
-  })
-}
-
-function clamp(num: number, min: number, max: number) {
-  return Math.max(min, Math.min(max, num))
-}
-
-function snapSourceEndpoint(box: TextDiagramBox, point: TextDiagramPoint, next: TextDiagramPoint): TextDiagramPoint {
-  const dx = next.x - point.x
-  const dy = next.y - point.y
-  if (Math.abs(dx) > Math.abs(dy)) {
-    return {
-      x: dx > 0 ? box.right + 1 : box.left - 1,
-      y: clamp(point.y, box.top + 1, box.bottom - 1),
-    }
-  }
-  return {
-    x: clamp(point.x, box.left + 1, box.right - 1),
-    y: dy > 0 ? box.bottom + 1 : box.top - 1,
-  }
-}
-
-function snapTargetEndpoint(
-  box: TextDiagramBox,
-  previous: TextDiagramPoint,
-  point: TextDiagramPoint,
-): TextDiagramPoint {
-  const dx = point.x - previous.x
-  const dy = point.y - previous.y
-  if (Math.abs(dx) > Math.abs(dy)) {
-    return {
-      x: dx > 0 ? box.left - 1 : box.right + 1,
-      y: clamp(point.y, box.top + 1, box.bottom - 1),
-    }
-  }
-  return {
-    x: clamp(point.x, box.left + 1, box.right - 1),
-    y: dy > 0 ? box.top - 1 : box.bottom + 1,
-  }
-}
-
-export function snapRouteEndpoints(route: TextDiagramPoint[], source?: TextDiagramBox, target?: TextDiagramBox) {
-  if (route.length < 2) return route
-  const snapped = route.slice()
-  if (source) snapped[0] = snapSourceEndpoint(source, snapped[0], snapped[1])
-  if (target) {
-    snapped[snapped.length - 1] = snapTargetEndpoint(target, snapped[snapped.length - 2], snapped[snapped.length - 1])
-  }
-  return manhattanize(snapped)
-}
-
-export function drawRoute(
-  route: TextDiagramPoint[],
-  extra: Pick<TextDiagramLineOp, 'stroke' | 'startMarker' | 'endMarker' | 'layer'> = {},
-) {
-  const segments: Array<{ from: TextDiagramPoint; to: TextDiagramPoint }> = []
-  for (let i = 1; i < route.length; i++) {
-    const from = route[i - 1]
-    const to = route[i]
-    if (from.x === to.x && from.y === to.y) continue
-    if (from.x === to.x || from.y === to.y) segments.push({ from, to })
-  }
-
-  return segments.map((segment, index) => {
-    const segmentExtra = {
-      ...(extra.stroke ? { stroke: extra.stroke } : {}),
-      ...(extra.layer ? { layer: extra.layer } : {}),
-      ...(index === 0 && extra.startMarker ? { startMarker: extra.startMarker } : {}),
-      ...(index === segments.length - 1 && extra.endMarker ? { endMarker: extra.endMarker } : {}),
-    }
-    return lineOp(segment.from, segment.to, segmentExtra)
   })
 }
 

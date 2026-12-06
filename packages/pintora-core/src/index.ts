@@ -83,54 +83,14 @@ function resolveTextRendererConfig(diagramIR: unknown, opts?: DrawTextOptions): 
   return maxWidth !== undefined ? { charset, maxWidth } : { charset }
 }
 
-/**
- * Given input text, find diagram implementations in diagramRegistry,
- * parse to diagramIR, and call artist to generate graphicIR
- */
-export function parseAndDraw(text: string, opts: DrawOptions) {
-  const { onError, config } = opts
-
-  const preResult = preprocessExtractor.parse(text)
-  const textToParse = preResult.content
-
-  const diagram = diagramRegistry.detectDiagram(textToParse)
-  if (!diagram) {
-    const errMessage = `[pintora] no diagram detected with input: ${textToParse.slice(0, 30)}`
-    logger.warn(errMessage)
-    if (onError) {
-      onError(new Error(errMessage))
-    }
-    return
-  }
-
-  diagram.clear()
-  const diagramIR = diagram.parser.parse(textToParse, {
-    preContent: preResult.hasPreBlock && preResult.preContent ? preResult.preContent : undefined,
-  })
-
-  let configForArtist = undefined
-
+function getConfigForDiagram(diagram: { configKey?: string }, config?: DeepPartial<PintoraConfig>) {
   if (config && diagram.configKey && (config as any)[diagram.configKey]) {
-    configForArtist = (config as any)[diagram.configKey]
+    return (config as any)[diagram.configKey]
   }
-  const graphicIR = diagram.artist.draw(diagramIR, configForArtist, opts)
-
-  return {
-    diagramIR,
-    graphicIR,
-  }
+  return undefined
 }
 
-/**
- * Zero-DOM entry point: parse input text and compile directly to a TextDiagramPlan.
- */
-export function parseAndDrawText(
-  text: string,
-  opts?: DrawTextOptions,
-): { diagramIR: unknown; plan: TextDiagramPlan } | undefined {
-  const onError = opts?.onError
-  const config = opts?.config
-
+function prepareDiagramParse(text: string, onError?: (error: Error) => void, opts?: { requireTextArtist?: boolean }) {
   const preResult = preprocessExtractor.parse(text)
   const textToParse = preResult.content
 
@@ -144,7 +104,7 @@ export function parseAndDrawText(
     return
   }
 
-  if (!diagram.textArtist) {
+  if (opts?.requireTextArtist && !diagram.textArtist) {
     const errMessage = `[pintora] diagram does not register a textArtist for input: ${textToParse.slice(0, 30)}`
     logger.warn(errMessage)
     if (onError) {
@@ -158,17 +118,66 @@ export function parseAndDrawText(
     preContent: preResult.hasPreBlock && preResult.preContent ? preResult.preContent : undefined,
   })
 
-  let configForArtist = undefined
-  if (config && diagram.configKey && (config as any)[diagram.configKey]) {
-    configForArtist = (config as any)[diagram.configKey]
+  return {
+    diagram,
+    diagramIR,
   }
+}
 
+/**
+ * Given input text, find diagram implementations in diagramRegistry,
+ * parse to diagramIR, and call artist to generate graphicIR
+ */
+export function parseAndDraw(text: string, opts: DrawOptions) {
+  const { onError, config } = opts
+  const prepared = prepareDiagramParse(text, onError)
+  if (!prepared) return
+  const { diagram, diagramIR } = prepared
+
+  const configForArtist = getConfigForDiagram(diagram, config)
+  const graphicIR = diagram.artist.draw(diagramIR, configForArtist, opts)
+
+  return {
+    diagramIR,
+    graphicIR,
+  }
+}
+
+function parseAndDrawTextInternal(
+  text: string,
+  opts?: DrawTextOptions,
+): { diagramIR: unknown; plan: TextDiagramPlan; resolvedTextConfig: TextRendererConfig } | undefined {
+  const prepared = prepareDiagramParse(text, opts?.onError, { requireTextArtist: true })
+  if (!prepared) return
+  const { diagram, diagramIR } = prepared
+
+  const configForArtist = getConfigForDiagram(diagram, opts?.config)
   const resolvedTextConfig = resolveTextRendererConfig(diagramIR, opts)
-  const plan = diagram.textArtist.drawText(diagramIR, configForArtist, resolvedTextConfig)
+  const plan = diagram.textArtist!.drawText(diagramIR, configForArtist, resolvedTextConfig)
+
+  if (resolvedTextConfig.maxWidth && plan.width > resolvedTextConfig.maxWidth) {
+    logger.warn(`[pintora] text diagram width (${plan.width}) exceeds maxWidth (${resolvedTextConfig.maxWidth})`)
+  }
 
   return {
     diagramIR,
     plan,
+    resolvedTextConfig,
+  }
+}
+
+/**
+ * Zero-DOM entry point: parse input text and compile directly to a TextDiagramPlan.
+ */
+export function parseAndDrawText(
+  text: string,
+  opts?: DrawTextOptions,
+): { diagramIR: unknown; plan: TextDiagramPlan } | undefined {
+  const result = parseAndDrawTextInternal(text, opts)
+  if (!result) return
+  return {
+    diagramIR: result.diagramIR,
+    plan: result.plan,
   }
 }
 
@@ -176,10 +185,9 @@ export function parseAndDrawText(
  * Zero-DOM entry point: parse, plan, and render input DSL directly to a plain-text diagram string.
  */
 export function renderToText(text: string, opts?: DrawTextOptions): string {
-  const result = parseAndDrawText(text, opts)
+  const result = parseAndDrawTextInternal(text, opts)
   if (!result) return ''
-  const resolvedTextConfig = resolveTextRendererConfig(result.diagramIR, opts)
-  return renderTextDiagramPlan(result.plan, { charset: resolvedTextConfig.charset })
+  return renderTextDiagramPlan(result.plan, { charset: result.resolvedTextConfig.charset })
 }
 
 export const util = {

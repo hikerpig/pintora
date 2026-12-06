@@ -1,4 +1,4 @@
-import { logger, stringCellWidth } from '@pintora/core'
+import { stringCellWidth } from '@pintora/core'
 import type { IDiagramTextArtist, TextArtistOptions, TextDiagramOp, TextDiagramPlan } from '@pintora/core'
 import { getConf, type SequenceConf } from './config'
 import type { SequenceDiagramIR } from './db'
@@ -631,9 +631,6 @@ export function compileSequenceModelToTextPlan(
       baseHeaderGap: 2,
       nestingStep: 1,
     })
-    if (plan.width > opts.maxWidth) {
-      logger.warn(`[pintora] text diagram width (${plan.width}) exceeds maxWidth (${opts.maxWidth})`)
-    }
   }
 
   return plan

@@ -1,4 +1,4 @@
-import { configApi, diagramRegistry, parseAndDrawText, renderTextDiagramPlan, renderToText } from '../index'
+import { configApi, diagramRegistry, logger, parseAndDrawText, renderTextDiagramPlan, renderToText } from '../index'
 import type { IDiagram, TextDiagramPlan } from '../type'
 
 describe('renderTextDiagramPlan v2', () => {
@@ -177,6 +177,29 @@ describe('renderTextDiagramPlan v2', () => {
     // Row 1: col 0-1 = '客', col 2 cleared to ' ', col 3 = '!', col 4-5 = 'AB'
     expect(lines[1]).toBe('客 !AB')
   })
+
+  it('preserves solid stroke over dashed when merging overlapping line cells in either order', () => {
+    const planSolidFirst: TextDiagramPlan = {
+      width: 7,
+      height: 3,
+      ops: [
+        { type: 'line', from: { x: 0, y: 1 }, to: { x: 6, y: 1 }, stroke: 'solid' },
+        { type: 'line', from: { x: 2, y: 1 }, to: { x: 4, y: 1 }, stroke: 'dashed' },
+      ],
+    }
+    const planDashedFirst: TextDiagramPlan = {
+      width: 7,
+      height: 3,
+      ops: [
+        { type: 'line', from: { x: 2, y: 1 }, to: { x: 4, y: 1 }, stroke: 'dashed' },
+        { type: 'line', from: { x: 0, y: 1 }, to: { x: 6, y: 1 }, stroke: 'solid' },
+      ],
+    }
+
+    expect(renderTextDiagramPlan(planSolidFirst, { charset: 'unicode' }).split('\n')[1]).toBe('───────')
+    expect(renderTextDiagramPlan(planDashedFirst, { charset: 'unicode' }).split('\n')[1]).toBe('───────')
+    expect(renderTextDiagramPlan(planSolidFirst, { charset: 'ascii' }).split('\n')[1]).toBe('-------')
+  })
 })
 
 describe('parseAndDrawText and renderToText config precedence', () => {
@@ -260,5 +283,17 @@ describe('parseAndDrawText and renderToText config precedence', () => {
     const res = parseAndDrawText('mockTextDiagram', { maxWidth: 80 })
     expect(res?.plan.width).toBe(6)
     expect(receivedOpts.maxWidth).toBe(80)
+  })
+
+  it('logs centralized maxWidth warning once in parseAndDrawText when plan.width exceeds maxWidth', () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {})
+    try {
+      const res = parseAndDrawText('mockTextDiagram', { maxWidth: 4 })
+      expect(res?.plan.width).toBe(6)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith('[pintora] text diagram width (6) exceeds maxWidth (4)')
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

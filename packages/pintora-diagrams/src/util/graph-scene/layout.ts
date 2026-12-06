@@ -252,11 +252,94 @@ export function solveEnvelopeDagre(measured: MeasuredGraphScene, opts: SolveLayo
 }
 
 /**
+ * Expand group boxes bottom-up (post-order by depth descending) to enclose all direct children and their attached Notes.
+ */
+export function expandGroupsBottomUp(
+  measured: MeasuredGraphScene,
+  nodeBoxes: Map<string, GridBox>,
+  noteBoxes: Map<string, GridBox>,
+  opts?: { preserveExistingBounds?: boolean },
+): void {
+  const { nodes, nodeMap, notesByTarget } = measured
+
+  const depthOf = (id: string): number => {
+    let d = 0
+    let curr = nodeMap.get(id)?.node.parentId
+    const seen = new Set<string>()
+    while (curr && !seen.has(curr)) {
+      d++
+      seen.add(curr)
+      curr = nodeMap.get(curr)?.node.parentId
+    }
+    return d
+  }
+
+  const groupNodes = nodes.filter(m => m.node.kind === 'group').sort((a, b) => depthOf(b.node.id) - depthOf(a.node.id))
+
+  for (const gm of groupNodes) {
+    const directChildren = nodes.filter(c => c.node.parentId === gm.node.id)
+    if (directChildren.length === 0) continue
+
+    let minL = Infinity
+    let minT = Infinity
+    let maxR = -Infinity
+    let maxB = -Infinity
+
+    for (const child of directChildren) {
+      const cBox = nodeBoxes.get(child.node.id)
+      if (cBox) {
+        minL = Math.min(minL, cBox.left)
+        minT = Math.min(minT, cBox.top)
+        maxR = Math.max(maxR, cBox.right)
+        maxB = Math.max(maxB, cBox.bottom)
+      }
+      const childNotes = notesByTarget.get(child.node.id) ?? []
+      for (const cn of childNotes) {
+        const nb = noteBoxes.get(cn.note.id)
+        if (nb) {
+          minL = Math.min(minL, nb.left)
+          minT = Math.min(minT, nb.top)
+          maxR = Math.max(maxR, nb.right)
+          maxB = Math.max(maxB, nb.bottom)
+        }
+      }
+    }
+
+    if (minL !== Infinity) {
+      const headerRows = gm.headerRows ?? 1
+      const padLeft = 2
+      const padRight = 2
+      const padTop = headerRows + 2
+      const padBottom = 2
+
+      let left = minL - padLeft
+      let top = minT - padTop
+      let right = maxR + padRight
+      let bottom = maxB + padBottom
+
+      if (opts?.preserveExistingBounds) {
+        const existing = nodeBoxes.get(gm.node.id)
+        if (existing) {
+          left = Math.min(left, existing.left)
+          top = Math.min(top, existing.top)
+          right = Math.max(right, existing.right)
+          bottom = Math.max(bottom, existing.bottom)
+        }
+      }
+
+      const width = Math.max(gm.width, right - left + 1)
+      const height = Math.max(gm.height, bottom - top + 1)
+      nodeBoxes.set(gm.node.id, makeGridBox(left, top, width, height))
+    }
+  }
+}
+
+/**
  * Stage 3: Unpack Dagre envelopes into concrete GridBox coordinates for nodes, groups, and Notes.
  */
 export function unpackEnvelopes(solved: SolvedEnvelopeGraph): UnpackedBoxScene {
   const { measured, graph, envelopes, noteGap } = solved
-  const { nodes, nodeMap } = measured
+  const { nodes } = measured
 
   const nodeBoxes = new Map<string, GridBox>()
   const noteBoxes = new Map<string, GridBox>()
@@ -322,65 +405,7 @@ export function unpackEnvelopes(solved: SolvedEnvelopeGraph): UnpackedBoxScene {
   }
 
   // 2. Expand group boxes bottom-up (post-order by depth descending)
-  const depthOf = (id: string): number => {
-    let d = 0
-    let curr = nodeMap.get(id)?.node.parentId
-    const seen = new Set<string>()
-    while (curr && !seen.has(curr)) {
-      d++
-      seen.add(curr)
-      curr = nodeMap.get(curr)?.node.parentId
-    }
-    return d
-  }
-
-  const groupNodes = nodes.filter(m => m.node.kind === 'group').sort((a, b) => depthOf(b.node.id) - depthOf(a.node.id))
-
-  for (const gm of groupNodes) {
-    const directChildren = nodes.filter(c => c.node.parentId === gm.node.id)
-    if (directChildren.length === 0) continue
-
-    let minL = Infinity
-    let minT = Infinity
-    let maxR = -Infinity
-    let maxB = -Infinity
-
-    for (const child of directChildren) {
-      const cBox = nodeBoxes.get(child.node.id)
-      if (cBox) {
-        minL = Math.min(minL, cBox.left)
-        minT = Math.min(minT, cBox.top)
-        maxR = Math.max(maxR, cBox.right)
-        maxB = Math.max(maxB, cBox.bottom)
-      }
-      const childNotes = measured.notesByTarget.get(child.node.id) ?? []
-      for (const cn of childNotes) {
-        const nb = noteBoxes.get(cn.note.id)
-        if (nb) {
-          minL = Math.min(minL, nb.left)
-          minT = Math.min(minT, nb.top)
-          maxR = Math.max(maxR, nb.right)
-          maxB = Math.max(maxB, nb.bottom)
-        }
-      }
-    }
-
-    if (minL !== Infinity) {
-      const headerRows = gm.headerRows ?? 1
-      const padLeft = 2
-      const padRight = 2
-      const padTop = headerRows + 2
-      const padBottom = 2
-
-      const left = minL - padLeft
-      const top = minT - padTop
-      const rawWidth = maxR + padRight - left + 1
-      const rawHeight = maxB + padBottom - top + 1
-      const width = Math.max(gm.width, rawWidth)
-      const height = Math.max(gm.height, rawHeight)
-      nodeBoxes.set(gm.node.id, makeGridBox(left, top, width, height))
-    }
-  }
+  expandGroupsBottomUp(measured, nodeBoxes, noteBoxes)
 
   return {
     solved,

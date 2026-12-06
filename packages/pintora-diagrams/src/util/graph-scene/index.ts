@@ -1,4 +1,3 @@
-import { logger } from '@pintora/core'
 import type { TextArtistOptions, TextDiagramPlan } from '@pintora/core'
 import { compactSceneGaps } from './compact'
 import { solveEnvelopeDagre, unpackEnvelopes } from './layout'
@@ -8,8 +7,8 @@ import { routeSceneEdges } from './routing'
 import type { GraphScene } from './types'
 
 export * from './types'
-export { endpointMarkerSpan, measureGraphScene, minWallSpan } from './measure'
-export { solveEnvelopeDagre, unpackEnvelopes } from './layout'
+export { endpointMarkerSpan, measureGraphScene, minWallSpan, normalizeGraphDirection } from './measure'
+export { expandGroupsBottomUp, solveEnvelopeDagre, unpackEnvelopes } from './layout'
 export { routeSceneEdges, simplifyRoute } from './routing'
 export { compactSceneGaps } from './compact'
 export { emitTextDiagramPlan } from './render-plan'
@@ -47,9 +46,6 @@ export function compileGraphSceneToTextPlan(scene: GraphScene, opts?: TextArtist
       edgesep: 1,
       noteGap: 1,
     })
-    if (plan.width > opts.maxWidth) {
-      logger.warn(`[pintora] text diagram width (${plan.width}) exceeds maxWidth (${opts.maxWidth})`)
-    }
   }
 
   return plan

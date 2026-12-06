@@ -1,5 +1,4 @@
-import type { TextDiagramPlan } from '@pintora/core'
-import { renderTextDiagramPlan } from '../text-plan-renderer'
+import { renderTextDiagramPlan, type TextDiagramPlan } from '@pintora/core'
 
 describe('renderTextDiagramPlan', () => {
   it('renders text, rectangles, fills, dashed lines, and arrowheads from generic ops', () => {

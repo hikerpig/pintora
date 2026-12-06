@@ -1,5 +1,5 @@
 import type { IDiagramTextArtist, TextArtistOptions, TextDiagramPlan, TextEndpointMarker } from '@pintora/core'
-import { compileGraphSceneToTextPlan } from '../util/graph-scene'
+import { compileGraphSceneToTextPlan, normalizeGraphDirection } from '../util/graph-scene'
 import type {
   CompartmentSection,
   GraphScene,
@@ -32,11 +32,6 @@ function mapNotePlacement(placement: string): GraphSceneNote['placement'] {
     default:
       return 'right'
   }
-}
-
-function mapLayoutDirection(dir?: string): GraphScene['direction'] {
-  if (dir === 'LR' || dir === 'RL' || dir === 'BT' || dir === 'TB') return dir
-  return 'TB'
 }
 
 export function classIRToGraphScene(ir: ClassIR, conf: ClassConf): GraphScene {
@@ -115,7 +110,7 @@ export function classIRToGraphScene(ir: ClassIR, conf: ClassConf): GraphScene {
 
   return {
     title: ir.title,
-    direction: mapLayoutDirection(conf.layoutDirection),
+    direction: normalizeGraphDirection(conf.layoutDirection),
     nodes,
     notes,
     edges,

@@ -1,6 +1,7 @@
 import { stringCellWidth } from '@pintora/core'
 import type { LayoutNode } from '../graph'
 import { manhattanize, midpoint, roundPoint } from '../text-diagram'
+import { expandGroupsBottomUp } from './layout'
 import type { GridBox, GridPoint, MeasuredEdge, RoutedEdge, RoutedGraphScene, UnpackedBoxScene } from './types'
 
 type Wall = 'top' | 'bottom' | 'left' | 'right'
@@ -102,6 +103,95 @@ function wallPortPoint(box: GridBox, wall: Wall, slot: number): GridPoint {
   }
 }
 
+function segmentHitsBox(a: GridPoint, b: GridPoint, box: GridBox): boolean {
+  const minX = Math.min(a.x, b.x)
+  const maxX = Math.max(a.x, b.x)
+  const minY = Math.min(a.y, b.y)
+  const maxY = Math.max(a.y, b.y)
+  return minX <= box.right && maxX >= box.left && minY <= box.bottom && maxY >= box.top
+}
+
+function findPiercedObstacles(route: GridPoint[], obstacleBoxes: GridBox[]): GridBox[] {
+  const hit: GridBox[] = []
+  for (const box of obstacleBoxes) {
+    for (let i = 1; i < route.length; i++) {
+      if (segmentHitsBox(route[i - 1], route[i], box)) {
+        hit.push(box)
+        break
+      }
+    }
+  }
+  return hit
+}
+
+function routePiercesObstacles(route: GridPoint[], obstacleBoxes: GridBox[]): GridBox | undefined {
+  return findPiercedObstacles(route, obstacleBoxes)[0]
+}
+
+function buildSideChannelDetour(
+  start: GridPoint,
+  startStub: GridPoint,
+  endStub: GridPoint,
+  end: GridPoint,
+  sourceWall: Wall,
+  pierced: GridBox[],
+  interiorWaypoints: GridPoint[],
+  obstacleBoxes: GridBox[],
+): GridPoint[] | undefined {
+  const isVerticalFlow = sourceWall === 'bottom' || sourceWall === 'top'
+  if (isVerticalFlow) {
+    const unionLeft = Math.min(...pierced.map(b => b.left))
+    const unionRight = Math.max(...pierced.map(b => b.right))
+    const refX = interiorWaypoints[0]?.x ?? start.x
+    const distLeft = Math.abs(refX - (unionLeft - 2))
+    const distRight = Math.abs(unionRight + 2 - refX)
+    const sides: Array<'left' | 'right'> = distLeft <= distRight ? ['left', 'right'] : ['right', 'left']
+
+    for (const side of sides) {
+      for (let step = 0; step < 4; step++) {
+        const bypassX = side === 'left' ? unionLeft - 2 - step * 2 : unionRight + 2 + step * 2
+        const detour = simplifyRoute([
+          start,
+          startStub,
+          { x: bypassX, y: startStub.y },
+          { x: bypassX, y: endStub.y },
+          endStub,
+          end,
+        ])
+        if (!routePiercesObstacles(detour, obstacleBoxes)) {
+          return detour
+        }
+      }
+    }
+    return undefined
+  }
+
+  const unionTop = Math.min(...pierced.map(b => b.top))
+  const unionBottom = Math.max(...pierced.map(b => b.bottom))
+  const refY = interiorWaypoints[0]?.y ?? start.y
+  const distTop = Math.abs(refY - (unionTop - 2))
+  const distBottom = Math.abs(unionBottom + 2 - refY)
+  const sides: Array<'top' | 'bottom'> = distTop <= distBottom ? ['top', 'bottom'] : ['bottom', 'top']
+
+  for (const side of sides) {
+    for (let step = 0; step < 4; step++) {
+      const bypassY = side === 'top' ? unionTop - 2 - step * 2 : unionBottom + 2 + step * 2
+      const detour = simplifyRoute([
+        start,
+        startStub,
+        { x: startStub.x, y: bypassY },
+        { x: endStub.x, y: bypassY },
+        endStub,
+        end,
+      ])
+      if (!routePiercesObstacles(detour, obstacleBoxes)) {
+        return detour
+      }
+    }
+  }
+  return undefined
+}
+
 function buildOrthogonalBetweenPorts(
   start: GridPoint,
   sourceWall: Wall,
@@ -110,6 +200,7 @@ function buildOrthogonalBetweenPorts(
   startReq: number,
   endReq: number,
   interiorWaypoints: GridPoint[],
+  obstacleBoxes: GridBox[] = [],
 ): GridPoint[] {
   const sOut = outwardVector(sourceWall)
   const tOut = outwardVector(targetWall)
@@ -122,13 +213,6 @@ function buildOrthogonalBetweenPorts(
     (sourceWall === 'right' && targetWall === 'left' && end.x >= start.x) ||
     (sourceWall === 'left' && targetWall === 'right' && end.x <= start.x)
 
-  if (isOppositeVertical && start.x === end.x) {
-    return simplifyRoute([start, end])
-  }
-  if (isOppositeHorizontal && start.y === end.y) {
-    return simplifyRoute([start, end])
-  }
-
   // Compute safe stub points outside each wall so endpoint markers never collide with bends
   const startStub: GridPoint = {
     x: start.x + sOut.x * startReq,
@@ -139,33 +223,60 @@ function buildOrthogonalBetweenPorts(
     y: end.y + tOut.y * endReq,
   }
 
-  // Check if opposite walls are close enough that stub points would overshoot each other
-  if (isOppositeVertical) {
+  let candidate: GridPoint[]
+  if ((isOppositeVertical && start.x === end.x) || (isOppositeHorizontal && start.y === end.y)) {
+    candidate = simplifyRoute([start, end])
+  } else if (isOppositeVertical) {
+    // Check if opposite walls are close enough that stub points would overshoot each other
     const dir = sourceWall === 'bottom' ? 1 : -1
     const dist = (end.y - start.y) * dir
     if (dist < startReq + endReq) {
       // Midpoint bend at half distance (still guarantees orthogonal approach into both endpoints)
       const midY = start.y + dir * Math.max(startReq, Math.floor(dist / 2))
-      return simplifyRoute([start, { x: start.x, y: midY }, { x: end.x, y: midY }, end])
+      candidate = simplifyRoute([start, { x: start.x, y: midY }, { x: end.x, y: midY }, end])
+    } else {
+      const midY = Math.round((startStub.y + endStub.y) / 2)
+      candidate = simplifyRoute([start, { x: start.x, y: midY }, { x: end.x, y: midY }, end])
     }
-    const midY = Math.round((startStub.y + endStub.y) / 2)
-    return simplifyRoute([start, { x: start.x, y: midY }, { x: end.x, y: midY }, end])
-  }
-
-  if (isOppositeHorizontal) {
+  } else if (isOppositeHorizontal) {
     const dir = sourceWall === 'right' ? 1 : -1
     const dist = (end.x - start.x) * dir
     if (dist < startReq + endReq) {
       const midX = start.x + dir * Math.max(startReq, Math.floor(dist / 2))
-      return simplifyRoute([start, { x: midX, y: start.y }, { x: midX, y: end.y }, end])
+      candidate = simplifyRoute([start, { x: midX, y: start.y }, { x: midX, y: end.y }, end])
+    } else {
+      const midX = Math.round((startStub.x + endStub.x) / 2)
+      candidate = simplifyRoute([start, { x: midX, y: start.y }, { x: midX, y: end.y }, end])
     }
-    const midX = Math.round((startStub.x + endStub.x) / 2)
-    return simplifyRoute([start, { x: midX, y: start.y }, { x: midX, y: end.y }, end])
+  } else {
+    // General case (L-shape or Dagre-guided waypoints with preserved stubs)
+    const raw: GridPoint[] = [start, startStub, ...interiorWaypoints, endStub, end]
+    candidate = simplifyRoute(manhattanize(raw))
   }
 
-  // General case (L-shape or Dagre-guided waypoints with preserved stubs)
-  const raw: GridPoint[] = [start, startStub, ...interiorWaypoints, endStub, end]
-  return simplifyRoute(manhattanize(raw))
+  const pierced = findPiercedObstacles(candidate, obstacleBoxes)
+  if (pierced.length === 0) return candidate
+
+  // Attempt 1: Dagre-guided interior waypoints
+  if (interiorWaypoints.length > 0) {
+    const dagreRoute = simplifyRoute(manhattanize([start, startStub, ...interiorWaypoints, endStub, end]))
+    if (!routePiercesObstacles(dagreRoute, obstacleBoxes)) {
+      return dagreRoute
+    }
+  }
+
+  // Attempt 2: Deterministic side-channel bypass around colliding obstacles
+  const detour = buildSideChannelDetour(
+    start,
+    startStub,
+    endStub,
+    end,
+    sourceWall,
+    pierced,
+    interiorWaypoints,
+    obstacleBoxes,
+  )
+  return detour ?? candidate
 }
 
 function buildSelfLoopRoute(box: GridBox, startReq: number, endReq: number): GridPoint[] {
@@ -309,7 +420,7 @@ type PendingEndpoint = {
  * Stage 4: Route all visible edges with distinct multi-edge ports, dynamic 1/2-cell stubs, and collision-safe labels.
  */
 export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
-  const { solved, nodeBoxes } = unpacked
+  const { solved, nodeBoxes, noteBoxes } = unpacked
   const { measured, graph, dummyNodeIds, directEdgeIds } = solved
   const direction = measured.scene.direction
 
@@ -317,7 +428,7 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
     me => me.edge.stroke !== 'invis' && nodeBoxes.has(me.edge.from) && nodeBoxes.has(me.edge.to),
   )
 
-  // Step 1: Classify walls & collect raw Dagre label points
+  // Step 1: Classify walls & collect raw Dagre label points and interior waypoints
   type EdgePrep = {
     measuredEdge: MeasuredEdge
     sourceBox: GridBox
@@ -326,6 +437,7 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
     targetWall: Wall
     isSelfLoop: boolean
     rawLabelPoint?: GridPoint
+    interiorWaypoints: GridPoint[]
   }
 
   const preps: EdgePrep[] = visibleEdges.map(me => {
@@ -335,18 +447,31 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
     const { sourceWall, targetWall } = chooseWalls(sourceBox, targetBox, direction)
 
     let rawLabelPoint: GridPoint | undefined
+    const rawWaypoints: GridPoint[] = []
     const dummyId = dummyNodeIds.get(me.edge.id)
     if (dummyId) {
+      const startEdge = graph.edge(me.edge.from, dummyId, `${me.edge.id}:s`) as { points?: GridPoint[] } | undefined
       const dummyNode = graph.node(dummyId) as LayoutNode | undefined
+      const endEdge = graph.edge(dummyId, me.edge.to, `${me.edge.id}:e`) as { points?: GridPoint[] } | undefined
+      if (startEdge?.points) rawWaypoints.push(...startEdge.points)
       if (dummyNode && typeof dummyNode.x === 'number' && typeof dummyNode.y === 'number') {
         rawLabelPoint = roundPoint({ x: dummyNode.x, y: dummyNode.y })
+        rawWaypoints.push({ x: dummyNode.x, y: dummyNode.y })
       }
+      if (endEdge?.points) rawWaypoints.push(...endEdge.points)
     } else if (directEdgeIds.has(me.edge.id)) {
       const dagreEdge = graph.edge(me.edge.from, me.edge.to, me.edge.id) as any
       if (dagreEdge && typeof dagreEdge.x === 'number' && typeof dagreEdge.y === 'number') {
         rawLabelPoint = roundPoint({ x: dagreEdge.x, y: dagreEdge.y })
       }
+      if (Array.isArray(dagreEdge?.points) && dagreEdge.points.length > 2) {
+        rawWaypoints.push(...dagreEdge.points.slice(1, -1))
+      }
     }
+
+    const interiorWaypoints = rawWaypoints
+      .map(p => roundPoint(p))
+      .filter(p => !pointInsideBox(p, sourceBox) && !pointInsideBox(p, targetBox))
 
     return {
       measuredEdge: me,
@@ -356,6 +481,7 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
       targetWall,
       isSelfLoop,
       rawLabelPoint,
+      interiorWaypoints,
     }
   })
 
@@ -467,53 +593,18 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
 
   // If any child box grew to accommodate multi-edge ports, re-enclose parent groups bottom-up.
   if (expandedAnyBox) {
-    const depthOf = (id: string): number => {
-      let d = 0
-      let curr = measured.nodeMap.get(id)?.node.parentId
-      const seen = new Set<string>()
-      while (curr && !seen.has(curr)) {
-        d++
-        seen.add(curr)
-        curr = measured.nodeMap.get(curr)?.node.parentId
-      }
-      return d
-    }
-
-    const groupsBottomUp = measured.nodes
-      .filter(m => m.node.kind === 'group')
-      .sort((a, b) => depthOf(b.node.id) - depthOf(a.node.id))
-
-    for (const m of groupsBottomUp) {
-      const gBox = nodeBoxes.get(m.node.id)
-      if (!gBox) continue
-      let { left, top, right, bottom } = gBox
-      for (const child of measured.nodes) {
-        if (child.node.parentId !== m.node.id) continue
-        const cBox = nodeBoxes.get(child.node.id)
-        if (!cBox) continue
-        left = Math.min(left, cBox.left - 2)
-        right = Math.max(right, cBox.right + 2)
-        top = Math.min(top, cBox.top - ((m.headerRows ?? 1) + 2))
-        bottom = Math.max(bottom, cBox.bottom + 2)
-      }
-      const width = right - left + 1
-      const height = bottom - top + 1
-      nodeBoxes.set(m.node.id, {
-        left,
-        top,
-        right,
-        bottom,
-        width,
-        height,
-        centerX: left + Math.floor(width / 2),
-        centerY: top + Math.floor(height / 2),
-      })
-    }
+    expandGroupsBottomUp(measured, nodeBoxes, noteBoxes, { preserveExistingBounds: true })
   }
+
+  const concreteNodeEntries = measured.nodes
+    .filter(m => m.node.kind !== 'group')
+    .map(m => ({ id: m.node.id, box: nodeBoxes.get(m.node.id) }))
+    .filter((entry): entry is { id: string; box: GridBox } => Boolean(entry.box))
+  const allNoteBoxes = Array.from(noteBoxes.values())
 
   // Step 3: Build routes with dynamic endpoint approach preservation & place labels
   const routedEdges: RoutedEdge[] = preps.map((prep, idx) => {
-    const { measuredEdge, sourceWall, targetWall, isSelfLoop, rawLabelPoint } = prep
+    const { measuredEdge, sourceWall, targetWall, isSelfLoop, rawLabelPoint, interiorWaypoints } = prep
     const { edge, startSpan, endSpan } = measuredEdge
     // Re-read post-expansion boxes so self-loops and edge label avoidance use updated bounds.
     const sourceBox = nodeBoxes.get(edge.from) ?? prep.sourceBox
@@ -527,7 +618,20 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
     } else {
       const start = startPorts.get(idx) ?? wallPortPoint(sourceBox, sourceWall, sourceBox.centerX)
       const end = endPorts.get(idx) ?? wallPortPoint(targetBox, targetWall, targetBox.centerX)
-      route = buildOrthogonalBetweenPorts(start, sourceWall, end, targetWall, startReq, endReq, [])
+      const obstacleBoxes = [
+        ...concreteNodeEntries.filter(entry => entry.id !== edge.from && entry.id !== edge.to).map(entry => entry.box),
+        ...allNoteBoxes,
+      ]
+      route = buildOrthogonalBetweenPorts(
+        start,
+        sourceWall,
+        end,
+        targetWall,
+        startReq,
+        endReq,
+        interiorWaypoints,
+        obstacleBoxes,
+      )
     }
 
     let labelPoint: GridPoint | undefined

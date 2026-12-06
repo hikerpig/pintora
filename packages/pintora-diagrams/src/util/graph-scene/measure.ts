@@ -9,6 +9,11 @@ import type {
   MeasuredNote,
 } from './types'
 
+export function normalizeGraphDirection(dir?: string): 'TB' | 'BT' | 'LR' | 'RL' {
+  if (dir === 'LR' || dir === 'RL' || dir === 'BT' || dir === 'TB') return dir
+  return 'TB'
+}
+
 export function endpointMarkerSpan(marker?: TextEndpointMarker): 0 | 1 | 2 {
   if (!marker || marker === 'none') return 0
   if (marker === 'er-zero-one' || marker === 'er-zero-many') return 2

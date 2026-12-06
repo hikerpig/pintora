@@ -163,7 +163,7 @@ export class TextCanvas {
 
     if (existing.kind === 'single' && existing.lineMask) {
       nextMask = existing.lineMask | mask
-      nextStroke = stroke
+      nextStroke = existing.lineStroke === 'solid' || stroke === 'solid' ? 'solid' : 'dashed'
       roundCorner = Boolean(existing.roundCorner || opts?.roundCorner)
     } else {
       this.clearCell(x, y)

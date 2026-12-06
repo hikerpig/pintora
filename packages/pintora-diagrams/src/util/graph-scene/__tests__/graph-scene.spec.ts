@@ -274,4 +274,45 @@ describe('TextGraphBackend (GraphScene pipeline)', () => {
       expect(lastSegLen).toBeGreaterThanOrEqual(2)
     }
   })
+
+  it.each(['TB', 'LR'] as const)(
+    'detours multi-rank skip edge A -> C around intermediate node B in %s direction',
+    direction => {
+      const scene: GraphScene = {
+        direction,
+        nodes: [
+          { kind: 'box', id: 'A', lines: ['A'] },
+          { kind: 'box', id: 'B', lines: ['B'] },
+          { kind: 'box', id: 'C', lines: ['C'] },
+        ],
+        notes: [],
+        edges: [
+          { id: 'e1', from: 'A', to: 'B', stroke: 'solid', endMarker: 'arrow' },
+          { id: 'e2', from: 'B', to: 'C', stroke: 'solid', endMarker: 'arrow' },
+          { id: 'e3', from: 'A', to: 'C', stroke: 'solid', endMarker: 'arrow' },
+        ],
+      }
+
+      const measured = measureGraphScene(scene)
+      const solved = solveEnvelopeDagre(measured, { ranksep: 3, nodesep: 4, edgesep: 2, noteGap: 2 })
+      const unpacked = unpackEnvelopes(solved)
+      const routed = routeSceneEdges(unpacked)
+      const compacted = compactSceneGaps(routed)
+
+      const boxB = compacted.nodeBoxes.get('B')!
+      const skipEdge = compacted.routedEdges.find(re => re.measuredEdge.edge.id === 'e3')!
+      expect(skipEdge).toBeDefined()
+
+      for (let i = 1; i < skipEdge.route.length; i++) {
+        const p1 = skipEdge.route[i - 1]
+        const p2 = skipEdge.route[i]
+        const minX = Math.min(p1.x, p2.x)
+        const maxX = Math.max(p1.x, p2.x)
+        const minY = Math.min(p1.y, p2.y)
+        const maxY = Math.max(p1.y, p2.y)
+        const intersectsB = minX <= boxB.right && maxX >= boxB.left && minY <= boxB.bottom && maxY >= boxB.top
+        expect(intersectsB).toBe(false)
+      }
+    },
+  )
 })

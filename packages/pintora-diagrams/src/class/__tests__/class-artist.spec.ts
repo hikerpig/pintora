@@ -1,6 +1,6 @@
 import * as pintora from '@pintora/core'
+import { renderTextDiagramPlan } from '@pintora/core'
 import { stripStartEmptyLines } from '@pintora/test-shared'
-import { renderTextDiagramPlan } from '@pintora/renderer/renderers/ascii/text-plan-renderer'
 import { testDraw, prepareDiagramConfig, traverseGraphicsIR } from '../../__tests__/test-util'
 import { classDiagram, type ClassConf, type ClassIR } from '../index'
 import { RowConfig, __testing } from '../artist'

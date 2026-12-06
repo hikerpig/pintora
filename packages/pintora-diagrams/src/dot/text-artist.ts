@@ -1,6 +1,6 @@
 import { logger } from '@pintora/core'
 import type { IDiagramTextArtist, TextArtistOptions, TextDiagramPlan, TextEndpointMarker } from '@pintora/core'
-import { compileGraphSceneToTextPlan } from '../util/graph-scene'
+import { compileGraphSceneToTextPlan, normalizeGraphDirection } from '../util/graph-scene'
 import type { GraphScene, GraphSceneBoxNode, GraphSceneEdge, GraphSceneNode } from '../util/graph-scene'
 import { DOTConf, getConf } from './config'
 import type { DOTArrowType, DOTGraph, DOTShapeType, DotIR, EdgeStyle, NodeStyle, Stmt, Subgraph } from './db'
@@ -40,17 +40,12 @@ const DOT_ARROW_MARKER_MAP: Record<DOTArrowType, TextEndpointMarker> = {
   obox: 'open-arrow',
 }
 
-function mapLayoutDirection(dir?: string): GraphScene['direction'] {
-  if (dir === 'LR' || dir === 'RL' || dir === 'BT' || dir === 'TB') return dir
-  return 'TB'
-}
-
 export function dotIRToGraphScene(ir: DotIR, conf: DOTConf): GraphScene {
   const irGraph: DOTGraph | undefined = ir.graph
   if (!irGraph) {
     return {
       title: ir.title,
-      direction: mapLayoutDirection(conf.layoutDirection),
+      direction: normalizeGraphDirection(conf.layoutDirection),
       nodes: [],
       notes: [],
       edges: [],
@@ -195,7 +190,7 @@ export function dotIRToGraphScene(ir: DotIR, conf: DOTConf): GraphScene {
 
   return {
     title: title ? String(title) : undefined,
-    direction: mapLayoutDirection(conf.layoutDirection),
+    direction: normalizeGraphDirection(conf.layoutDirection),
     nodes,
     notes: [],
     edges,

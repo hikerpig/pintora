@@ -122,7 +122,9 @@ const pintoraStandalone: PintoraStandalone = {
       pintoraStandalone.setConfig(config)
     }
 
-    if (options.renderer === 'ascii') {
+    const effectiveRenderer = options.renderer || configApi.getConfig<PintoraConfig>().core?.defaultRenderer || 'svg'
+
+    if (effectiveRenderer === 'ascii') {
       try {
         const text = renderToText(code, {
           onError: options.onError,
@@ -170,6 +172,7 @@ const pintoraStandalone: PintoraStandalone = {
         const originOnRender = options.onRender
         render(graphicIR, {
           ...options,
+          renderer: effectiveRenderer as any,
           container: ctn,
           onRender(renderer) {
             diagramEventManager.wireCurrentEventsToRenderer(renderer, drawResult.diagramIR)

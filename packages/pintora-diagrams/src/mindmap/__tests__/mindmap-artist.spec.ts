@@ -1,5 +1,5 @@
 import * as pintora from '@pintora/core'
-import { renderTextDiagramPlan } from '@pintora/renderer/renderers/ascii/text-plan-renderer'
+import { renderTextDiagramPlan } from '@pintora/core'
 import { EXAMPLES, stripStartEmptyLines } from '@pintora/test-shared'
 import { testDraw, prepareDiagramConfig } from '../../__tests__/test-util'
 import { mindmap, type MindmapIR } from '../index'
