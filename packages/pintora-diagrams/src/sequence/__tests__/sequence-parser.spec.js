@@ -66,6 +66,29 @@ sequenceDiagram
     expect(result.notes[0].actor).toEqual('Pintora')
   })
 
+  it('adds the participant of a left of / right of note', () => {
+    const example = stripStartEmptyLines(`
+sequenceDiagram
+  participant B as "Bob"
+  A->>B: hi
+  note left of B: known
+  note left of C: single
+  @start_note right of D
+  multi
+  @end_note
+  B->>C: ok
+    `)
+    parse(example)
+    const result = db.getDiagramIR()
+    expect(result.actorOrder).toEqual(['B', 'A', 'C', 'D'])
+    expect(result.actors.B.description).toEqual('Bob')
+    expect(result.notes.map(n => [n.actor, n.text])).toEqual([
+      ['B', 'known'],
+      ['C', 'single'],
+      ['D', 'multi'],
+    ])
+  })
+
   it('can parse multiline note with over', () => {
     const multilineNoteExample = stripStartEmptyLines(`
 sequenceDiagram

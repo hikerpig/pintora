@@ -303,7 +303,7 @@ noteStatement->
       function(d) {
         // console.log('[note one]\n', d)
         const actor = d[2].actor.trim()
-        return [actor, { type:'addNote', placement: d[1], actor, text: d[3] }]
+        return [{ ...d[2], actor }, { type:'addNote', placement: d[1], actor, text: d[3] }]
       }
     %}
 	| ("note" | %START_NOTE) placement actor %NL multilineNoteText %NL {%
@@ -311,7 +311,7 @@ noteStatement->
         // console.log('[note multi]\n', d[5])
         const message = yy.parseMessage(d[4])
         const actor = d[2].actor.trim()
-        return [actor, { type:'addNote', placement: d[1], actor, text: message }]
+        return [{ ...d[2], actor }, { type:'addNote', placement: d[1], actor, text: message }]
       }
     %}
 	| ("note" | %NOTE) %OVER actor_pair textWithColon %NL {%
