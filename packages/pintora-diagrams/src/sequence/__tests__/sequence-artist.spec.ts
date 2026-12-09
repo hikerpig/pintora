@@ -57,6 +57,23 @@ describe('sequence-artist', () => {
     expect(stripDrawResultForSnapshot(testDraw(code))).toMatchSnapshot()
   })
 
+  it('draws a participant that only appears in a left of / right of note', () => {
+    const code = `
+    sequenceDiagram
+      A->>B: hi
+      note right of C: only here
+    `
+    const result = testDraw(code)
+    const texts = []
+    const walk = mark => {
+      if (mark.type === 'text') texts.push(mark.attrs.text)
+      ;(mark.children || []).forEach(walk)
+    }
+    walk(result.graphicIR.mark)
+    expect(texts).toContain('C')
+    expect(texts).toContain('only here')
+  })
+
   describe('empty group blocks', () => {
     function findNonFiniteNumbers(value: unknown, path = 'graphicIR', found: string[] = []) {
       if (typeof value === 'number') {
