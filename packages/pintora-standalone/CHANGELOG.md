@@ -1,5 +1,23 @@
 # Change Log
 
+## 0.8.2
+
+### Patch Changes
+
+- 054d553: feat: Unify color semantics for lines and borders
+- 645c2b6: feat: use rollupdown to compile standalone
+- Updated dependencies [3d0190d]
+- Updated dependencies [054d553]
+- Updated dependencies [68104d0]
+- Updated dependencies [ca9a150]
+- Updated dependencies [7b0f03a]
+- Updated dependencies [054d553]
+- Updated dependencies [a87dcae]
+- Updated dependencies [7b59170]
+- Updated dependencies [84003ef]
+- Updated dependencies [27e2301]
+  - @pintora/diagrams@0.8.3
+
 ## 0.8.1
 
 ### Patch Changes

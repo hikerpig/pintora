@@ -1,6 +1,6 @@
 {
   "name": "@pintora/cli",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "A node.js version of pintora",
   "keywords": [
     "pintora"
@@ -39,7 +39,7 @@
   "dependencies": {
     "@pintora/core": "workspace:^0.8.1",
     "@pintora/renderer": "workspace:^0.8.1",
-    "@pintora/standalone": "workspace:^0.8.1",
+    "@pintora/standalone": "workspace:^0.8.2",
     "canvas": "^3.2.3",
     "consola": "^3.0.0",
     "jsdom": "^29.0.0",

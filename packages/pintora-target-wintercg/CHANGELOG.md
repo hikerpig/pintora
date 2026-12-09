@@ -1,3 +1,11 @@
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [054d553]
+- Updated dependencies [645c2b6]
+  - @pintora/standalone@0.8.2
+
 ## 0.1.0
 
 ## 0.2.1
