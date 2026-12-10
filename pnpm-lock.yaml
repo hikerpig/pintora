@@ -9,8 +9,8 @@ importers:
   .:
     devDependencies:
       '@changesets/changelog-git':
-        specifier: ^0.2.1
-        version: 0.2.1
+        specifier: ^1.0.0
+        version: 1.0.1
       '@changesets/cli':
         specifier: ^2.31.1
         version: 2.31.1(@types/node@16.11.39)
@@ -248,7 +248,7 @@ importers:
         specifier: workspace:^0.8.1
         version: link:../pintora-renderer
       '@pintora/standalone':
-        specifier: workspace:^0.8.1
+        specifier: workspace:^0.8.2
         version: link:../pintora-standalone
       canvas:
         specifier: ^3.2.3
@@ -398,19 +398,19 @@ importers:
   packages/pintora-harness:
     dependencies:
       '@pintora/cli':
-        specifier: workspace:^0.8.1
+        specifier: workspace:^0.9.0
         version: link:../pintora-cli
       '@pintora/core':
         specifier: workspace:^0.8.1
         version: link:../pintora-core
       '@pintora/diagrams':
-        specifier: workspace:^0.8.1
+        specifier: workspace:^0.8.3
         version: link:../pintora-diagrams
       '@pintora/renderer':
         specifier: workspace:^0.8.1
         version: link:../pintora-renderer
       '@pintora/standalone':
-        specifier: workspace:^0.8.1
+        specifier: workspace:^0.8.2
         version: link:../pintora-standalone
       canvas:
         specifier: ^3.2.3
@@ -469,7 +469,7 @@ importers:
         specifier: workspace:^0.8.1
         version: link:../pintora-core
       '@pintora/diagrams':
-        specifier: workspace:^0.8.1
+        specifier: workspace:^0.8.3
         version: link:../pintora-diagrams
       '@pintora/renderer':
         specifier: workspace:^0.8.1
@@ -1492,6 +1492,10 @@ packages:
   '@changesets/changelog-git@0.2.1':
     resolution: {integrity: sha512-x/xEleCFLH28c3bQeQIyeZf8lFXyDFVn1SgcBiR2Tw/r4IAWlk1fzxCEZ6NxQAjF2Nwtczoen3OA2qR+UawQ8Q==}
 
+  '@changesets/changelog-git@1.0.1':
+    resolution: {integrity: sha512-FdS99KzRb4fVUCeMcXcIyUCa6wkUHVyIqFEd1joVERZ+dOVHV77Aq4owRKnfb5LDJ1Ank1ZY+9b0qJG6jGHDIg==}
+    engines: {node: ^22.11 || ^24 || >=26}
+
   '@changesets/cli@2.31.1':
     resolution: {integrity: sha512-uO05WTcRBwuVOJVSW8Cmpqw6q0WDL53ajGCMyszutvOe5toOnunbpM4jZzf+qxBOz7i0AzopZ8diBuewjmF40w==}
     hasBin: true
@@ -1534,6 +1538,10 @@ packages:
 
   '@changesets/types@6.1.0':
     resolution: {integrity: sha512-rKQcJ+o1nKNgeoYRHKOS07tAMNd3YSN0uHaJOZYjBAgxfV7TUE7JE+z4BzZdQwb5hKaYbayKN5KrYV7ODb2rAA==}
+
+  '@changesets/types@7.1.0':
+    resolution: {integrity: sha512-UmpOTft7EIMCJRpLy5oy8rLNXdyhTBMMOaNi5t4B/2zEiluyys3pKc1jBXDE22SXmmwMgKtJ/m2qxgD/w1iJJA==}
+    engines: {node: ^22.11 || ^24 || >=26}
 
   '@changesets/write@0.4.0':
     resolution: {integrity: sha512-CdTLvIOPiCNuH71pyDu3rA+Q0n65cmAbXnwWH84rKGiFumFzkmHNT8KHTMEchcxN+Kl8I54xGUhJ7l3E7X396Q==}
@@ -6421,6 +6429,7 @@ packages:
   glob@13.0.1:
     resolution: {integrity: sha512-B7U/vJpE3DkJ5WXTgTpTRN63uV42DseiXXKMwG14LQBXmsdeIoHAPbU/MEo6II0k5ED74uc2ZGTC6MwHFQhF6w==}
     engines: {node: 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   glob@7.2.3:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
@@ -12453,6 +12462,10 @@ snapshots:
     dependencies:
       '@changesets/types': 6.1.0
 
+  '@changesets/changelog-git@1.0.1':
+    dependencies:
+      '@changesets/types': 7.1.0
+
   '@changesets/cli@2.31.1(@types/node@16.11.39)':
     dependencies:
       '@changesets/apply-release-plan': 7.1.1
@@ -12559,6 +12572,8 @@ snapshots:
   '@changesets/types@4.1.0': {}
 
   '@changesets/types@6.1.0': {}
+
+  '@changesets/types@7.1.0': {}
 
   '@changesets/write@0.4.0':
     dependencies:
@@ -14670,11 +14685,8 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.32.12(typescript@6.0.3)
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
-      - worker-loader
 
   '@percy/cli-command@1.32.12(typescript@6.0.3)':
     dependencies:
@@ -14695,11 +14707,8 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.32.12(typescript@6.0.3)
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
-      - worker-loader
 
   '@percy/cli-doctor@1.32.12(typescript@6.0.3)':
     dependencies:
@@ -14745,11 +14754,8 @@ snapshots:
       '@percy/cli-command': 1.32.12(typescript@6.0.3)
       yaml: 2.9.0
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
-      - worker-loader
 
   '@percy/cli-upload@1.32.12(typescript@6.0.3)':
     dependencies:
@@ -14757,11 +14763,8 @@ snapshots:
       fast-glob: 3.3.2
       probe-image-size: 7.5.0
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
-      - worker-loader
 
   '@percy/cli@1.32.12(typescript@6.0.3)':
     dependencies:
