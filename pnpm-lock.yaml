@@ -248,7 +248,7 @@ importers:
         specifier: workspace:^0.8.1
         version: link:../pintora-renderer
       '@pintora/standalone':
-        specifier: workspace:^0.8.1
+        specifier: workspace:^0.8.2
         version: link:../pintora-standalone
       canvas:
         specifier: ^3.2.3
@@ -368,8 +368,8 @@ importers:
         specifier: ^3.0.2
         version: 3.0.2
       '@types/dedent':
-        specifier: ^0.7.0
-        version: 0.7.0
+        specifier: ^1.0.0
+        version: 1.7.2(babel-plugin-macros@3.1.0)
       '@types/nearley':
         specifier: ^2.11.1
         version: 2.11.2
@@ -398,19 +398,19 @@ importers:
   packages/pintora-harness:
     dependencies:
       '@pintora/cli':
-        specifier: workspace:^0.8.1
+        specifier: workspace:^0.9.0
         version: link:../pintora-cli
       '@pintora/core':
         specifier: workspace:^0.8.1
         version: link:../pintora-core
       '@pintora/diagrams':
-        specifier: workspace:^0.8.1
+        specifier: workspace:^0.8.3
         version: link:../pintora-diagrams
       '@pintora/renderer':
         specifier: workspace:^0.8.1
         version: link:../pintora-renderer
       '@pintora/standalone':
-        specifier: workspace:^0.8.1
+        specifier: workspace:^0.8.2
         version: link:../pintora-standalone
       canvas:
         specifier: ^3.2.3
@@ -469,7 +469,7 @@ importers:
         specifier: workspace:^0.8.1
         version: link:../pintora-core
       '@pintora/diagrams':
-        specifier: workspace:^0.8.1
+        specifier: workspace:^0.8.3
         version: link:../pintora-diagrams
       '@pintora/renderer':
         specifier: workspace:^0.8.1
@@ -3858,8 +3858,9 @@ packages:
   '@types/debug@4.1.12':
     resolution: {integrity: sha512-vIChWdVG3LG1SMxEvI/AK+FWJthlrqlTu7fbrlywTkkaONwk/UAGaULXRlf8vkzFBLVm0zkMdCquhL5aOjhXPQ==}
 
-  '@types/dedent@0.7.0':
-    resolution: {integrity: sha512-EGlKlgMhnLt/cM4DbUSafFdrkeJoC9Mvnj0PUCU7tFmTjMjNRT957kXCx0wYm3JuEq4o4ZsS5vG+NlkM2DMd2A==}
+  '@types/dedent@1.7.2':
+    resolution: {integrity: sha512-iSPTrLlAygLy7ivCyumME9eHkXb/yFZh4BN8nnOQrhixed8aUGgwNESEwe+zTg9wwBS1AMoOrk17YSy5kIN0hw==}
+    deprecated: This is a stub types definition. dedent provides its own type definitions, so you do not need this installed.
 
   '@types/eslint-scope@3.7.7':
     resolution: {integrity: sha512-MzMFlSLBqNF2gcHWO0G1vP/YQyfvrxZ0bF+u7mzUdZ1/xK4A4sru+nraZz5i3iEIk1l1uyicaDVTB4QbbEkAYg==}
@@ -6421,6 +6422,7 @@ packages:
   glob@13.0.1:
     resolution: {integrity: sha512-B7U/vJpE3DkJ5WXTgTpTRN63uV42DseiXXKMwG14LQBXmsdeIoHAPbU/MEo6II0k5ED74uc2ZGTC6MwHFQhF6w==}
     engines: {node: 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   glob@7.2.3:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
@@ -14670,11 +14672,8 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.32.12(typescript@6.0.3)
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
-      - worker-loader
 
   '@percy/cli-command@1.32.12(typescript@6.0.3)':
     dependencies:
@@ -14695,11 +14694,8 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.32.12(typescript@6.0.3)
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
-      - worker-loader
 
   '@percy/cli-doctor@1.32.12(typescript@6.0.3)':
     dependencies:
@@ -14745,11 +14741,8 @@ snapshots:
       '@percy/cli-command': 1.32.12(typescript@6.0.3)
       yaml: 2.9.0
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
-      - worker-loader
 
   '@percy/cli-upload@1.32.12(typescript@6.0.3)':
     dependencies:
@@ -14757,11 +14750,8 @@ snapshots:
       fast-glob: 3.3.2
       probe-image-size: 7.5.0
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
-      - worker-loader
 
   '@percy/cli@1.32.12(typescript@6.0.3)':
     dependencies:
@@ -15703,7 +15693,11 @@ snapshots:
     dependencies:
       '@types/ms': 0.7.34
 
-  '@types/dedent@0.7.0': {}
+  '@types/dedent@1.7.2(babel-plugin-macros@3.1.0)':
+    dependencies:
+      dedent: 1.7.0(babel-plugin-macros@3.1.0)
+    transitivePeerDependencies:
+      - babel-plugin-macros
 
   '@types/eslint-scope@3.7.7':
     dependencies:
