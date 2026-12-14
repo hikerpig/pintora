@@ -505,17 +505,22 @@ Registry loading walks parent directories from `cwd` until it finds
 `harness/cases/registry.json`. Input files are resolved relative to that
 workspace root.
 
-Currently shipped cases (15 cases covering all 8/8 diagram types):
+Currently shipped cases (22 cases covering all 8/8 diagram types, including 4 SVG Manhattan `ortho` cases):
 
 - ER: `er.relationship-spacing-01`, `er.relationship-label-lane-01`,
-  `er.crowding-hotspot-01`, `er.relationship-layout-ascii-01`.
+  `er.crowding-hotspot-01`, `er.relationship-layout-ascii-01`,
+  `er.ortho-crowfoot-stubs-01`.
 - Sequence: `sequence.lifeline-label-separation-01`,
   `sequence.message-label-collision-01`,
-  `sequence.activation-stack-clarity-01`.
+  `sequence.activation-stack-clarity-01`,
+  `sequence.nested-activation-strokes-01`.
 - Class: `class.relationship-layout-ascii-01`, `class.dashed-corner-ascii-01`,
-  `class.multi-rank-detour-ascii-01`.
-- Component: `component.group-and-interface-01`.
-- DOT: `dot.subgraph-and-shapes-01`.
+  `class.multi-rank-detour-ascii-01`, `class.crossing-tracks-ascii-01`,
+  `class.ortho-namespace-and-notes-01`.
+- Component: `component.group-and-interface-01`,
+  `component.ortho-nested-packages-01`.
+- DOT: `dot.subgraph-and-shapes-01`, `dot.lr-bold-compaction-01`,
+  `dot.ortho-subgraph-shapes-01`.
 - Activity: `activity.decision-and-loops-01`.
 - Mindmap: `mindmap.bidirectional-cjk-01`.
 - Gantt: `gantt.sections-and-milestones-01`.
@@ -524,14 +529,15 @@ The `smoke` suite intentionally selects only two of these as a fast path.
 
 ## Inspection Rules
 
-The current rule set is deliberately narrow. `buildSvgMetrics` extracts:
+The current SVG rule set extracts:
 
 - `viewBox` (from attribute or width/height fallback)
 - `rootChildCount`
-- `textNodes` (`text` elements with `x`/`y`)
+- `textNodes` (`text` elements with `x`/`y`) and world-transformed `worldMinTextToEdge`
 - `elementCounts` for `text`, `rect`, `line`, `path`, `polygon`
 - `minTextToEdge` — the smallest distance from any text anchor point to any
   side of the viewBox
+- `ortho` (when inspecting orthogonal cases tagged `ortho`, declaring `svg-ortho` in `checks`, or containing `@param edgeType ortho`) — world-space concrete node/note bounding boxes and parsed `M`/`L`/`Q` edge connector segments.
 
 Rules implemented today:
 
@@ -541,6 +547,9 @@ Rules implemented today:
 - `sequence-rules.edge-overflow` — emits a warning when
   `minTextToEdge < 4`. Message: "label is pushed too close to the viewBox
   edge".
+- `svg-ortho-non-orthogonal-segment` (`error`) — flags any non-fillet edge `L` segment with both $|\Delta x| > 0.5$ and $|\Delta y| > 0.5$ (or unexpected cubic/arc curves) on orthogonal SVG cases.
+- `svg-ortho-edge-pierces-node` (`error`) — flags any edge `L` segment that pierces the `2px`-inset world-space interior of a non-endpoint concrete node or note box.
+- `svg-ortho-collinear-overlap` (`warning`) — flags any pair of distinct unbundled edge `L` segments overlapping collinearly within `2px` cross-axis distance over $> 10\text{px}$.
 
 The richer rule set discussed in the original phased docs
 (`relationship-label-lane-stability`, `shared-border-coordination`,

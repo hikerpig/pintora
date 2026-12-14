@@ -1,0 +1,33 @@
+erDiagram
+  @param edgeType ortho
+  title: ER Manhattan Orthogonal Routing
+
+  PERSON {
+    string id PK
+    string full_name
+  }
+
+  CUSTOMER inherit PERSON
+
+  CUSTOMER {
+    string email
+  }
+
+  ORDER {
+    int order_id PK
+    string status
+  }
+
+  LINE_ITEM {
+    int line_id PK
+    int qty
+  }
+
+  INVOICE {
+    int invoice_id PK
+  }
+
+  CUSTOMER ||--o{ ORDER : places
+  CUSTOMER ||--o{ INVOICE : receives
+  ORDER ||--|{ LINE_ITEM : contains
+  INVOICE }|..|{ ORDER : settles

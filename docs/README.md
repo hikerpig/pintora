@@ -32,8 +32,9 @@ Create optional subdirectories only when they have real content, and register th
 
 ## Living Designs
 
+- [Pure-Data Graph Layout Contract & SVG Manhattan Orthogonal Routing](design/graph-layout-and-manhattan-routing.md) · [Closure Record](changes/archive/svg-manhattan-layout/plan.md#delivery--closure): `Mark`-free `GraphLayoutSolver` + `layoutSolverRegistry`, continuous Hanan-grid A* + 1D interval track-nudging `ManhattanRouter`, rounded `getPointsOrthoPath` (`orthoCornerRadius`), 4/4 graph SVG migration (`er`, `class` + SVG `namespace` frames, `component`, `dot`), and `@pintora/harness` SVG orthogonal rules.
 - [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md) · [ADR-0001](adr/0001-dual-target-text-compilation.md) · [Authoring Guide](guide/ascii-text-plan-authoring.md) · [Closure Record](changes/archive/dual-target-text-architecture/design.md#delivery--closure): Decoupled zero-DOM Graphic and Text compilation pipelines, `TextDiagramPlan` v2, `GraphScene -> TextGraphBackend` 6-stage pipeline, `SequenceSemanticModel` pure grid solver, 8/8 diagram coverage, CLI `.txt`, and `@pintora/harness` label parity (landed on `feat-renderer-ascii-v3`).
-- [Pintora Harness Design](design/pintora-harness.md) · [Closure Record](changes/archive/text-simplification-and-harness-loop/plan.md#delivery--closure): 3-tier visual & zero-DOM Plan v2 inspection harness (`check-text`, `run-case --target both`, pinpoint `(x, y)` display-column crops, boundary-aware label parity, and serverless `side-by-side-pack` across 18 cases / 8 diagram types).
+- [Pintora Harness Design](design/pintora-harness.md) · [Closure Record](changes/archive/text-simplification-and-harness-loop/plan.md#delivery--closure): 3-tier visual & zero-DOM Plan v2 inspection harness (`check-text`, `run-case --target both`, SVG Manhattan orthogonal rules, pinpoint `(x, y)` display-column crops, boundary-aware label parity, and serverless `side-by-side-pack`).
 
 `design/` files are named and maintained by topic without dates or sequence numbers; related topics cross-reference each other via links.
 
@@ -42,7 +43,14 @@ Create optional subdirectories only when they have real content, and register th
 ## Changes & Archives
 
 - [Change Ledger & Archive Index](changes/README.md)
-- Latest archived: [`text-renderer-expressiveness`](changes/archive/text-renderer-expressiveness/plan.md#delivery--closure)
+- Active: *(none)*
+- Latest archived: [`svg-manhattan-layout`](changes/archive/svg-manhattan-layout/plan.md#delivery--closure)
+
+---
+
+## Research & Surveys
+
+- [Diagram Graph Abstraction, ASCII Rendering & Manhattan Layout Survey](research/diagram-layout-and-ascii-landscape.md)
 
 ---
 

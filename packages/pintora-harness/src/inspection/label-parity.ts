@@ -82,6 +82,7 @@ export function extractExpectedDomainLabels(diagramType: string, ir: any): strin
     case 'class': {
       for (const cls of Object.values<any>(ir.classes || {})) {
         pushNonEmpty(labels, cls.label || cls.name)
+        if (cls.namespace) pushNonEmpty(labels, cls.namespace)
         if (cls.annotation) pushNonEmpty(labels, cls.annotation)
         for (const m of cls.members || []) {
           pushNonEmpty(labels, m.raw)

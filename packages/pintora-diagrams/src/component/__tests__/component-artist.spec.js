@@ -1,6 +1,11 @@
 import { diagramRegistry, parseAndDrawText, renderTextDiagramPlan } from '@pintora/core'
 import { EXAMPLES } from '@pintora/test-shared'
-import { testDraw, prepareDiagramConfig, stripDrawResultForSnapshot } from '../../__tests__/test-util'
+import {
+  testDraw,
+  prepareDiagramConfig,
+  stripDrawResultForSnapshot,
+  traverseGraphicsIR,
+} from '../../__tests__/test-util'
 import { componentDiagram } from '../index'
 
 function stripSvgResultForSnapshot(result) {
@@ -158,5 +163,53 @@ describe('component-artist', () => {
     expect(text).toContain('returns')
     expect(text).toMatch(/[│─]/)
     expect(text).toMatch(/[▶▼]/)
+  })
+
+  describe('edgeType: ortho (Manhattan routing)', () => {
+    it('routes nested packages, interfaces, and ancestor-descendant edges strictly orthogonally', () => {
+      const code = `
+      componentDiagram
+      @param edgeType ortho
+      package "Platform" {
+        package "Core" {
+          () GraphicsIR
+          [Registry]
+        }
+        [Renderer]
+        [Registry] --> [Platform] : registers
+      }
+      [CLI] --> [Renderer] : invokes
+      [Renderer] ..> GraphicsIR : consumes
+      `
+      const result = testDraw(code)
+      const relPaths = []
+      traverseGraphicsIR(result.graphicIR, mark => {
+        if (mark.class === 'component__rel-line' && Array.isArray(mark.attrs?.path)) {
+          relPaths.push(mark.attrs.path)
+        }
+      })
+
+      expect(relPaths.length).toBe(3)
+      for (const cmds of relPaths) {
+        expect(cmds.length).toBeGreaterThanOrEqual(2)
+        let cx = 0
+        let cy = 0
+        for (const cmd of cmds) {
+          if (cmd[0] === 'M') {
+            cx = cmd[1]
+            cy = cmd[2]
+          } else if (cmd[0] === 'L') {
+            const dx = Math.abs(cmd[1] - cx)
+            const dy = Math.abs(cmd[2] - cy)
+            expect(dx <= 0.5 || dy <= 0.5).toBe(true)
+            cx = cmd[1]
+            cy = cmd[2]
+          } else if (cmd[0] === 'Q') {
+            cx = cmd[3]
+            cy = cmd[4]
+          }
+        }
+      }
+    })
   })
 })

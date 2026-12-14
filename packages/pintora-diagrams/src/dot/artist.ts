@@ -1,4 +1,5 @@
 import {
+  Bounds,
   calculateTextDimensions,
   GraphicsIR,
   Group,
@@ -11,6 +12,7 @@ import {
   pick,
   Rect,
   safeAssign,
+  TSize,
 } from '@pintora/core'
 import {
   adjustRootMarkBounds,
@@ -21,29 +23,39 @@ import {
   makeTextAtPoint,
 } from '../util/artist-util'
 import { floorValues } from '../util/bound'
-import { DagreWrapper } from '../util/dagre-wrapper'
 import { setDevGlobal } from '../util/env'
-import { createLayoutGraph, getGraphSplinesOption, LayoutEdge, LayoutGraph } from '../util/graph'
-import { getPointsCurvePath, getPointsLinearPath } from '../util/line-util'
+import type { LayoutNode } from '../util/graph'
+import {
+  getLayoutSolver,
+  type EdgeRoutingMode,
+  type GraphLayoutInput,
+  type LayoutBoxSpacing,
+  type LayoutDirection,
+  type LayoutEdgeInput,
+  type LayoutNodeInput,
+  type PositionedBox,
+  type PositionedEdge,
+} from '../util/graph-layout'
+import { buildEdgePath } from '../util/line-util'
 import { TRANSFORM_GRAPH } from '../util/mark-positioner'
 import { getTextDimensionsInPresicion } from '../util/text'
+import { BOLD_LINE_WIDTH, DASHED_LINE_DASH, DEFAULT_LINE_WIDTH, DOTTED_LINE_DASH } from './artist/const'
 import { drawNodeShape } from './artist/draw-node'
 import { StyleContext } from './artist/style-context'
-import { StyleContexts } from './style-contexts'
-import { DEFAULT_LINE_WIDTH, BOLD_LINE_WIDTH, DASHED_LINE_DASH, DOTTED_LINE_DASH } from './artist/const'
 import { DOTConf, getConf } from './config'
 import {
-  DotIR,
-  EdgeStmt,
-  NodeStmt,
-  Subgraph,
-  DOTGraph,
-  NodeAttrs,
-  EdgeAttrs,
-  GraphAttrs,
   DOTArrowType,
+  DOTGraph,
+  DotIR,
+  EdgeAttrs,
+  EdgeStmt,
+  GraphAttrs,
+  NodeAttrs,
+  NodeStmt,
   Stmt,
+  Subgraph,
 } from './db'
+import { StyleContexts } from './style-contexts'
 
 type ParentInfo = {
   mark: Group
@@ -53,22 +65,60 @@ type ParentInfo = {
   styleContexts: StyleContexts
 }
 
+function normalizeDirection(dir?: string): LayoutDirection {
+  if (dir === 'BT' || dir === 'LR' || dir === 'RL') return dir
+  return 'TB'
+}
+
+function mapDotShape(rawShape?: string): LayoutNodeInput['shape'] {
+  switch (rawShape) {
+    case 'diamond':
+      return 'diamond'
+    case 'ellipse':
+      return 'ellipse'
+    case 'circle':
+      return 'circle'
+    case 'plaintext':
+      return 'plaintext'
+    default:
+      return 'rect'
+  }
+}
+
+function computeOrthoShapeSize(shape: LayoutNodeInput['shape'], textDims: TSize, baseW: number, baseH: number): TSize {
+  if (shape === 'diamond') {
+    const ry = textDims.height + 6
+    const rx = (ry * textDims.width) / Math.max(1, textDims.height) / 2
+    return { width: rx * 2, height: ry * 2 }
+  }
+  if (shape === 'ellipse') {
+    const rx = textDims.width / 2 + 10
+    const ry = textDims.height / 2 + 8
+    return { width: rx * 2, height: ry * 2 }
+  }
+  if (shape === 'circle') {
+    const r = textDims.width / 2 + 10
+    return { width: r * 2, height: r * 2 }
+  }
+  return { width: baseW, height: baseH }
+}
+
 const artist = makeArtist<DotIR, DOTConf>({
   draw(ir, config, opts) {
     const conf = getConf(ir, config)
-
     const rootMark = makeEmptyGroup()
 
     const dotDraw = new DOTDraw(ir, conf, rootMark)
     const drawResult = dotDraw.draw()
 
-    const gBounds = dotDraw.dagreWrapper.getGraphBounds()
+    const gBounds = dotDraw.layoutBounds
     // eslint-disable-next-line prefer-const
     let { width, height } = adjustRootMarkBounds({
       rootMark,
       gBounds,
       padX: conf.diagramPadding,
       padY: conf.diagramPadding,
+      containerSize: opts?.containerSize,
     })
     if (drawResult) {
       if (drawResult.labelHeight) {
@@ -93,19 +143,59 @@ const artist = makeArtist<DotIR, DOTConf>({
   },
 })
 
-type EdgeData = {
-  name: string
-  onLayout(data: LayoutEdge<EdgeData>): void
+type PreparedSubgraph = {
+  id: string
+  parentId?: string
+  markParent: Group
+  graphAttrs: GraphAttrs
+  graphContext: StyleContext
+  fontConfig: IFont
+  graphLabel?: string
+  minWidth: number
+  paddingTop: number
 }
-class DOTDraw {
-  g: LayoutGraph
 
+type PreparedDotNode = {
+  id: string
+  parentId?: string
+  markParent: Group
+  nodeAttrs: NodeAttrs
+  nodeStyleContext: StyleContext
+  fontConfig: IFont
+  label: string
+  textDims: TSize
+  baseWidth: number
+  baseHeight: number
+  layoutWidth: number
+  layoutHeight: number
+  shape: LayoutNodeInput['shape']
+  rawShape?: string
+  margin?: Partial<LayoutBoxSpacing>
+}
+
+type PreparedDotEdge = {
+  id: string
+  from: string
+  to: string
+  edgeGroup: Group
+  attrs: EdgeAttrs
+  edgeStyleContext: StyleContext
+  graphFill?: string
+  isInvisible: boolean
+  labelSize?: TSize
+}
+
+class DOTDraw {
   drawnNodeIds = new Set<string>()
   edgeNodeIds = new Set<string>()
-
-  dagreWrapper: DagreWrapper
+  layoutBounds: Bounds = { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }
 
   private subgraphs = new Map<string, Subgraph>()
+  private preparedSubgraphs: PreparedSubgraph[] = []
+  private preparedNodes = new Map<string, PreparedDotNode>()
+  private nodeOrder: string[] = []
+  private preparedEdges: PreparedDotEdge[] = []
+  private edgeSeq = 0
 
   constructor(
     public ir: DotIR,
@@ -113,53 +203,128 @@ class DOTDraw {
     public rootMark: Group,
   ) {
     setDevGlobal('dotDraw', this)
-
-    this.g = createLayoutGraph({
-      multigraph: true,
-      directed: true,
-      compound: true,
-    }).setGraph({
-      rankdir: conf.layoutDirection as string,
-      nodesep: conf.nodesep,
-      edgesep: conf.edgesep,
-      ranksep: conf.ranksep,
-      splines: getGraphSplinesOption(conf.edgeType),
-    })
-
-    this.dagreWrapper = new DagreWrapper(this.g)
   }
 
   draw() {
     const irGraph = this.ir.graph
     if (!irGraph) return
 
-    const dagreWrapper = this.dagreWrapper
+    const isOrtho = this.conf.edgeType === 'ortho'
+    const isDirected = irGraph.type === 'digraph'
 
-    const parentInfo: ParentInfo = {
+    const rootParentInfo: ParentInfo = {
       id: irGraph.id,
       mark: this.rootMark,
       isRoot: true,
       styleContexts: new StyleContexts(),
     }
 
-    // collect subgraph ids
     this.updateSubgraphMap()
-
-    this.drawGraphAlike(irGraph, parentInfo)
+    this.collectGraphAlike(irGraph, rootParentInfo, isOrtho)
 
     for (const edgeNodeId of this.edgeNodeIds) {
       if (!this.drawnNodeIds.has(edgeNodeId)) {
-        this.drawNode(edgeNodeId, {}, parentInfo)
-        this.g.setParent(edgeNodeId, parentInfo.id)
+        this.collectNode(edgeNodeId, {}, rootParentInfo, isOrtho)
       }
     }
 
-    dagreWrapper.doLayout()
+    // Build pure GraphLayoutInput
+    const layoutNodes: LayoutNodeInput[] = [
+      {
+        id: irGraph.id,
+        kind: 'group',
+        width: 0,
+        height: 0,
+        isStructuralRoot: true,
+      },
+    ]
 
-    dagreWrapper.callNodeOnLayout()
-    dagreWrapper.callEdgeOnLayout()
+    for (const sub of this.preparedSubgraphs) {
+      layoutNodes.push({
+        id: sub.id,
+        kind: 'group',
+        parentId: sub.parentId,
+        width: sub.minWidth,
+        height: sub.paddingTop + 16,
+        minWidth: sub.minWidth || undefined,
+        headerHeight: sub.paddingTop || 14,
+        padding: isOrtho
+          ? {
+              top: Math.max(20, sub.paddingTop + 12),
+              right: 16,
+              bottom: 16,
+              left: 16,
+            }
+          : sub.paddingTop
+          ? { top: sub.paddingTop, right: 0, bottom: 0, left: 0 }
+          : undefined,
+      })
+    }
 
-    return this.drawOutmostFrame(parentInfo)
+    for (const nodeId of this.nodeOrder) {
+      const pn = this.preparedNodes.get(nodeId)
+      if (!pn) continue
+      layoutNodes.push({
+        id: pn.id,
+        kind: 'node',
+        parentId: pn.parentId,
+        width: pn.layoutWidth,
+        height: pn.layoutHeight,
+        shape: pn.shape,
+        margin: pn.margin,
+      })
+    }
+
+    const layoutEdges: LayoutEdgeInput[] = this.preparedEdges.map(pe => ({
+      id: pe.id,
+      from: pe.from,
+      to: pe.to,
+      invisible: pe.isInvisible,
+      labelSize: pe.labelSize,
+      startStubLength: 12,
+      endStubLength: isDirected ? 18 : 12,
+    }))
+
+    const layoutInput: GraphLayoutInput = {
+      direction: normalizeDirection(this.conf.layoutDirection),
+      edgeRouting: this.conf.edgeType as EdgeRoutingMode,
+      nodesep: this.conf.nodesep,
+      edgesep: this.conf.edgesep,
+      ranksep: this.conf.ranksep,
+      orthoCornerRadius: this.conf.orthoCornerRadius,
+      polylineGroupProxy: 'none',
+      nodes: layoutNodes,
+      edges: layoutEdges,
+    }
+
+    const layout = getLayoutSolver('dagre').solve(layoutInput)
+    this.layoutBounds = layout.bounds
+
+    // Emit subgraphs, nodes, edges, and outmost frame
+    for (const sub of this.preparedSubgraphs) {
+      const box = layout.nodes.get(sub.id)
+      if (box) {
+        this.emitSubgraph(sub, box)
+      }
+    }
+
+    for (const nodeId of this.nodeOrder) {
+      const pn = this.preparedNodes.get(nodeId)
+      const box = layout.nodes.get(nodeId)
+      if (pn && box) {
+        this.emitNode(pn, box)
+      }
+    }
+
+    for (const pe of this.preparedEdges) {
+      if (pe.isInvisible) continue
+      const edge = layout.edges.get(pe.id)
+      if (edge) {
+        this.emitEdge(pe, edge, isDirected, isOrtho)
+      }
+    }
+
+    return this.drawOutmostFrame(rootParentInfo)
   }
 
   protected updateSubgraphMap() {
@@ -178,62 +343,45 @@ class DOTDraw {
     }
   }
 
-  protected drawGraphAlike(irGraph: Subgraph | DOTGraph, parentInfo: ParentInfo) {
+  protected collectGraphAlike(irGraph: Subgraph | DOTGraph, parentInfo: ParentInfo, isOrtho: boolean) {
     if (irGraph.attrs) {
       parentInfo.styleContexts.update(irGraph.attrs)
     }
 
-    const conf = this.conf
-
     const graphContext = parentInfo.styleContexts.graph
     const fontConfig = this.getFontConfig(graphContext)
-
     const graphAttrs = irGraph.attrs?.graph || {}
     const graphLabel = graphAttrs.label
-    if (parentInfo.isRoot) {
-      this.g.setNode(irGraph.id, {})
-    } else {
-      let minwidth = 0
-      let paddingt = 0
+
+    if (!parentInfo.isRoot) {
+      let minWidth = 0
+      let paddingTop = 0
       if (graphLabel) {
         const dims = calculateTextDimensions(graphLabel, fontConfig)
-        minwidth = dims.width + fontConfig.fontSize
-        paddingt = dims.height
+        minWidth = dims.width + fontConfig.fontSize
+        paddingTop = dims.height
       }
-      this.g.setNode(irGraph.id, {
-        minwidth,
-        paddingt,
-        onLayout(data) {
-          const rectGeometry = floorValues(TRANSFORM_GRAPH.graphNodeToRectStart(data))
-          const graphStyle = graphAttrMapper(graphAttrs, graphContext)
-          const subGraphRect = makeMark('rect', {
-            ...rectGeometry,
-            stroke: conf.nodeBorderColor,
-            ...graphStyle,
-          })
-          parentInfo.mark.children.unshift(subGraphRect)
-
-          if (graphLabel) {
-            const labelPoint = { x: data.x, y: data.y - data.height / 2 }
-            const labelMark = makeTextAtPoint(graphLabel, labelPoint, {
-              textBaseline: 'hanging',
-              ...fontConfig,
-              fill: conf.labelTextColor,
-              ...graphLabelAttrMapper(graphAttrs, graphContext),
-            })
-            parentInfo.mark.children.push(labelMark)
-          }
-        },
+      this.preparedSubgraphs.push({
+        id: irGraph.id,
+        parentId: parentInfo.parentId,
+        markParent: parentInfo.mark,
+        graphAttrs,
+        graphContext,
+        fontConfig,
+        graphLabel,
+        minWidth,
+        paddingTop,
       })
     }
+
     irGraph.children.forEach(child => {
       switch (child.type) {
         case 'node_stmt': {
-          this.drawNodeStmt(child, parentInfo)
+          this.collectNodeStmt(child, parentInfo, isOrtho)
           break
         }
         case 'edge_stmt': {
-          this.drawEdgeStmt(child, parentInfo)
+          this.collectEdgeStmt(child, parentInfo)
           break
         }
         case 'subgraph': {
@@ -243,175 +391,245 @@ class DOTDraw {
             id: child.id,
             mark: childGroup,
             styleContexts: parentInfo.styleContexts.spawn(),
-            parentId: parentInfo.id,
+            parentId: irGraph.id,
           }
-          this.drawGraphAlike(child, newParentInfo)
-          this.g.setParent(child.id, irGraph.id)
-
+          this.collectGraphAlike(child, newParentInfo, isOrtho)
           break
         }
       }
     })
   }
 
-  protected drawNodeStmt(stmt: NodeStmt, parentInfo: ParentInfo) {
+  protected collectNodeStmt(stmt: NodeStmt, parentInfo: ParentInfo, isOrtho: boolean) {
     const { nodeId } = stmt
-    this.g.setParent(nodeId.id, parentInfo.id)
-    this.drawNode(nodeId.id, stmt.attrs, parentInfo)
+    this.collectNode(nodeId.id, stmt.attrs, parentInfo, isOrtho)
     this.drawnNodeIds.add(nodeId.id)
   }
 
-  protected drawNode(name: string, nodeAttrs: NodeAttrs = {}, parentInfo: ParentInfo) {
-    // if this name belongs to a subgraph, it should not be drawn as a node
-    const subgraphWithName = this.subgraphs.get(name)
-    const isSubgraph = Boolean(subgraphWithName)
-    if (isSubgraph) return
+  protected collectNode(name: string, nodeAttrs: NodeAttrs = {}, parentInfo: ParentInfo, isOrtho: boolean) {
+    if (this.subgraphs.has(name)) return
 
     const label = nodeAttrs.label || name
     const nodeStyleContext = parentInfo.styleContexts.node
     const fontConfig = this.getFontConfig(nodeStyleContext)
     const textDims = getTextDimensionsInPresicion(label, fontConfig)
-    const width = textDims.width + this.conf.nodePadding * 2
-    const height = textDims.height + this.conf.nodePadding * 2
-    const layoutAttrs = nodeLayoutAttrMapper(nodeAttrs, nodeStyleContext)
+    const baseWidth = textDims.width + this.conf.nodePadding * 2
+    const baseHeight = textDims.height + this.conf.nodePadding * 2
+    const rawShape = nodeAttrs.shape || (nodeStyleContext.getValue('shape') as string | undefined)
+    const shape = mapDotShape(rawShape)
+    const orthoSize = isOrtho
+      ? computeOrthoShapeSize(shape, textDims, Math.floor(baseWidth), Math.floor(baseHeight))
+      : { width: baseWidth, height: baseHeight }
 
-    this.g.setNode(name, {
-      width,
-      height,
-      ...layoutAttrs,
-      onLayout: data => {
-        const shape = nodeAttrs.shape || nodeStyleContext.getValue('shape')
-        const edgeStyle = nodeAttrs.style || nodeStyleContext.getValue('style')
+    const rawMargins = nodeLayoutAttrMapper(nodeAttrs, nodeStyleContext)
+    const margin: Partial<LayoutBoxSpacing> = {}
+    if (rawMargins.margint !== undefined) margin.top = Number(rawMargins.margint)
+    if (rawMargins.marginb !== undefined) margin.bottom = Number(rawMargins.marginb)
+    if (rawMargins.marginl !== undefined) margin.left = Number(rawMargins.marginl)
+    if (rawMargins.marginr !== undefined) margin.right = Number(rawMargins.marginr)
 
-        let lineDash = null
-        let lineWidth = DEFAULT_LINE_WIDTH
-        if (edgeStyle === 'dashed') {
-          lineDash = DASHED_LINE_DASH.slice()
-        } else if (edgeStyle === 'dotted') {
-          lineDash = DOTTED_LINE_DASH.slice()
-        } else if (edgeStyle === 'bold') {
-          lineWidth = BOLD_LINE_WIDTH
-        }
+    if (!this.preparedNodes.has(name)) {
+      this.nodeOrder.push(name)
+    }
 
-        const nodeShapeResult = drawNodeShape({
-          data,
-          shape,
-          textDims,
-          markAttrs: {
-            stroke: this.conf.nodeBorderColor,
-            radius: this.conf.nodeBorderRadius,
-            lineDash,
-            lineWidth,
-            ...nodeAttrsToStyle(nodeAttrs, nodeStyleContext),
-          },
-        })
-
-        const textMark = makeMark('text', {
-          text: label,
-          x: data.x,
-          y: data.y,
-          fill: this.conf.labelTextColor,
-          ...fontConfig,
-          ...nodeAttrsToLabelStyle(nodeAttrs, nodeStyleContext),
-          textAlign: 'center',
-          textBaseline: 'middle',
-        })
-        parentInfo.mark.children.push(nodeShapeResult.containerNode, textMark)
-      },
+    this.preparedNodes.set(name, {
+      id: name,
+      parentId: parentInfo.id,
+      markParent: parentInfo.mark,
+      nodeAttrs,
+      nodeStyleContext,
+      fontConfig,
+      label,
+      textDims,
+      baseWidth,
+      baseHeight,
+      layoutWidth: orthoSize.width,
+      layoutHeight: orthoSize.height,
+      shape,
+      rawShape,
+      margin: Object.keys(margin).length > 0 ? margin : undefined,
     })
   }
 
-  protected drawEdgeStmt(stmt: EdgeStmt, parentInfo: ParentInfo) {
+  protected collectEdgeStmt(stmt: EdgeStmt, parentInfo: ParentInfo) {
     const { edge_list, attrs = {} } = stmt
     const tuples = zipTuple(edge_list.slice(0, edge_list.length - 1), edge_list.slice(1))
     const edgeGroup = makeEmptyGroup()
     const graphAttrs = graphAttrMapper({}, parentInfo.styleContexts.graph)
     parentInfo.mark.children.push(edgeGroup)
-    const isDirected = this.ir.graph.type === 'digraph'
+
+    const edgeStyleContext = parentInfo.styleContexts.edge
+    const edgeStyle = attrs.style || edgeStyleContext.getValue('style')
+    const isInvisible = edgeStyle === 'invis'
+    const fontConfig = this.getFontConfig(edgeStyleContext)
+    const labelSize = attrs.label ? calculateTextDimensions(attrs.label, fontConfig) : undefined
+
     tuples.forEach(([v1, v2]) => {
       this.edgeNodeIds.add(v1.id)
       this.edgeNodeIds.add(v2.id)
-      const conf = this.conf
-      this.g.setEdge(v1.id, v2.id, {
-        onLayout: edge => {
-          const edgeStyleContext = parentInfo.styleContexts.edge
-          const edgeStyle = attrs.style || edgeStyleContext.getValue('style')
-          const isInvisible = edgeStyle === 'invis'
-          if (isInvisible) return
-          const shouldUseCurvePath = this.conf.edgeType === 'curved'
-          const path = shouldUseCurvePath ? getPointsCurvePath(edge.points) : getPointsLinearPath(edge.points)
-          const pathAttrs = edgeAttrsToStyle(attrs, edgeStyleContext)
-          let lineDash = null
-          let lineWidth = DEFAULT_LINE_WIDTH
-          if (edgeStyle === 'dashed') {
-            lineDash = DASHED_LINE_DASH.slice()
-          } else if (edgeStyle === 'dotted') {
-            lineDash = DOTTED_LINE_DASH.slice()
-          } else if (edgeStyle === 'bold') {
-            lineWidth = BOLD_LINE_WIDTH
-          }
-          const pathMark = makeMark('path', {
-            path,
-            stroke: conf.edgeColor,
-            lineDash,
-            lineWidth,
-            ...pathAttrs,
-          })
-          edgeGroup.children.push(pathMark)
-          if (isDirected) {
-            const lastPoint = last(edge.points)
-            const arrowDirection = calcDirection(edge.points[edge.points.length - 2], lastPoint)
-            const arrowHeadType: DOTArrowType = attrs.arrowhead || edgeStyleContext.getValue('arrowhead') || 'normal'
-            const arrowMark = drawArrowTo(last(edge.points), 8, arrowDirection, {
-              type: ARROW_TYPE_MAP[arrowHeadType] || 'triangle',
-              color: pathAttrs.stroke || conf.edgeColor,
-              bgColor: graphAttrs.fill || this.conf.backgroundColor,
-            })
-            edgeGroup.children.push(arrowMark)
-          }
-
-          const anchorPoint = edge.labelPoint || edge.points[1]
-          if (attrs.label) {
-            const textColor = attrs.fontcolor || this.conf.labelTextColor
-            const labelMark = makeMark(
-              'text',
-              {
-                text: attrs.label,
-                id: [v1.id, v2.id].join('-'),
-                textAlign: 'center',
-                textBaseline: 'middle',
-                ...anchorPoint,
-                fill: textColor,
-                ...this.getFontConfig(edgeStyleContext),
-              },
-              { class: 'activity__edge-label' },
-            )
-            edgeGroup.children.push(labelMark)
-          }
-        },
-      } as EdgeData)
+      const edgeId = `dot-edge-${++this.edgeSeq}`
+      this.preparedEdges.push({
+        id: edgeId,
+        from: v1.id,
+        to: v2.id,
+        edgeGroup,
+        attrs,
+        edgeStyleContext,
+        graphFill: graphAttrs.fill,
+        isInvisible,
+        labelSize,
+      })
     })
   }
 
-  /**
-   * this should be call after all layout are done,
-   *   so we can position label by current bounds
-   */
+  private emitSubgraph(sub: PreparedSubgraph, box: PositionedBox) {
+    const data = { x: box.x, y: box.y, width: box.width, height: box.height } as LayoutNode
+    const rectGeometry = floorValues(TRANSFORM_GRAPH.graphNodeToRectStart(data))
+    const graphStyle = graphAttrMapper(sub.graphAttrs, sub.graphContext)
+    const subGraphRect = makeMark('rect', {
+      ...rectGeometry,
+      stroke: this.conf.nodeBorderColor,
+      ...graphStyle,
+    })
+    sub.markParent.children.unshift(subGraphRect)
+
+    if (sub.graphLabel) {
+      const labelPoint = { x: box.x, y: box.y - box.height / 2 }
+      const labelMark = makeTextAtPoint(sub.graphLabel, labelPoint, {
+        textBaseline: 'hanging',
+        ...sub.fontConfig,
+        fill: this.conf.labelTextColor,
+        ...graphLabelAttrMapper(sub.graphAttrs, sub.graphContext),
+      })
+      sub.markParent.children.push(labelMark)
+    }
+  }
+
+  private emitNode(pn: PreparedDotNode, box: PositionedBox) {
+    const edgeStyle = pn.nodeAttrs.style || pn.nodeStyleContext.getValue('style')
+    let lineDash: number[] | null = null
+    let lineWidth = DEFAULT_LINE_WIDTH
+    if (edgeStyle === 'dashed') {
+      lineDash = DASHED_LINE_DASH.slice()
+    } else if (edgeStyle === 'dotted') {
+      lineDash = DOTTED_LINE_DASH.slice()
+    } else if (edgeStyle === 'bold') {
+      lineWidth = BOLD_LINE_WIDTH
+    }
+
+    const data = {
+      x: box.x,
+      y: box.y,
+      width: pn.baseWidth,
+      height: pn.baseHeight,
+    } as LayoutNode
+
+    const nodeShapeResult = drawNodeShape({
+      data,
+      shape: pn.rawShape || '',
+      textDims: pn.textDims,
+      markAttrs: {
+        stroke: this.conf.nodeBorderColor,
+        radius: this.conf.nodeBorderRadius,
+        lineDash,
+        lineWidth,
+        ...nodeAttrsToStyle(pn.nodeAttrs, pn.nodeStyleContext),
+      },
+    })
+
+    const textMark = makeMark('text', {
+      text: pn.label,
+      x: box.x,
+      y: box.y,
+      fill: this.conf.labelTextColor,
+      ...pn.fontConfig,
+      ...nodeAttrsToLabelStyle(pn.nodeAttrs, pn.nodeStyleContext),
+      textAlign: 'center',
+      textBaseline: 'middle',
+    })
+    pn.markParent.children.push(nodeShapeResult.containerNode, textMark)
+  }
+
+  private emitEdge(pe: PreparedDotEdge, edge: PositionedEdge, isDirected: boolean, isOrtho: boolean) {
+    if (edge.points.length < 2) return
+    const { conf } = this
+    const edgeStyle = pe.attrs.style || pe.edgeStyleContext.getValue('style')
+    const endClearance = isDirected ? 18 : 12
+    const path = buildEdgePath(edge.points, conf.edgeType, {
+      cornerRadius: conf.orthoCornerRadius,
+      startClearance: 12,
+      endClearance,
+    })
+    const pathAttrs = edgeAttrsToStyle(pe.attrs, pe.edgeStyleContext)
+
+    let lineDash: number[] | null = null
+    let lineWidth = DEFAULT_LINE_WIDTH
+    if (edgeStyle === 'dashed') {
+      lineDash = DASHED_LINE_DASH.slice()
+    } else if (edgeStyle === 'dotted') {
+      lineDash = DOTTED_LINE_DASH.slice()
+    } else if (edgeStyle === 'bold') {
+      lineWidth = BOLD_LINE_WIDTH
+    }
+
+    const pathMark = makeMark('path', {
+      path,
+      stroke: conf.edgeColor,
+      lineDash,
+      lineWidth,
+      ...pathAttrs,
+    })
+    pe.edgeGroup.children.push(pathMark)
+
+    if (isDirected) {
+      const lastPoint = last(edge.points)!
+      const arrowDirection = isOrtho
+        ? edge.targetNormalRad + Math.PI
+        : calcDirection(edge.points[edge.points.length - 2], lastPoint)
+      const arrowHeadType: DOTArrowType =
+        pe.attrs.arrowhead || (pe.edgeStyleContext.getValue('arrowhead') as DOTArrowType) || 'normal'
+      const arrowMark = drawArrowTo(lastPoint, 8, arrowDirection, {
+        type: ARROW_TYPE_MAP[arrowHeadType] || 'triangle',
+        color: pathAttrs.stroke || conf.edgeColor,
+        bgColor: pe.graphFill || conf.backgroundColor,
+      })
+      pe.edgeGroup.children.push(arrowMark)
+    }
+
+    const anchorPoint = edge.labelCenter || edge.points[1] || edge.points[0]
+    if (pe.attrs.label && anchorPoint) {
+      const textColor = pe.attrs.fontcolor || conf.labelTextColor
+      const labelMark = makeMark(
+        'text',
+        {
+          text: pe.attrs.label,
+          id: [pe.from, pe.to].join('-'),
+          textAlign: 'center',
+          textBaseline: 'middle',
+          ...anchorPoint,
+          fill: textColor,
+          ...this.getFontConfig(pe.edgeStyleContext),
+        },
+        { class: 'activity__edge-label' },
+      )
+      pe.edgeGroup.children.push(labelMark)
+    }
+  }
+
   protected drawOutmostFrame(parentInfo: ParentInfo) {
     const irGraph = this.ir.graph
-    if (!irGraph.attrs?.graph) return
+    if (!irGraph?.attrs?.graph) return
     const graphAttrs = irGraph.attrs.graph
     const conf = this.conf
-    const bounds = this.dagreWrapper.getGraphBounds()
+    const bounds = this.layoutBounds
     let frameRect: Rect | undefined
     const graphContext = parentInfo.styleContexts.graph
     if (graphAttrs.bgcolor) {
-      const rectGeometry = bounds
       const graphStyle = graphAttrMapper(graphAttrs, graphContext)
       frameRect = makeMark(
         'rect',
         {
-          ...pick(rectGeometry, ['width', 'height']),
+          ...pick(bounds, ['width', 'height']),
           ...graphStyle,
           stroke: 'transparent',
         },
@@ -451,9 +669,6 @@ class DOTDraw {
   }
 }
 
-/**
- * @example zip([1, 2, 3], ['a', 'b', 'c']) -> [[1, 'b'], [2, 'c']]
- */
 function zipTuple<T1, T2>(arr1: T1[], arr2: T2[]) {
   const output: Array<[T1, T2]> = []
   for (let i = 0; i < arr1.length; i++) {
@@ -483,8 +698,7 @@ const NODE_ATTR_MAP = {
 }
 const nodeAttrMapper = makeAttrMapper<NodeAttrs>(NODE_ATTR_MAP)
 function nodeAttrsToStyle(nodeAttrs: NodeAttrs, styleContext: StyleContext): Mark['attrs'] {
-  const attrs = nodeAttrMapper(nodeAttrs, styleContext)
-  return attrs
+  return nodeAttrMapper(nodeAttrs, styleContext)
 }
 
 const NODE_LABEL_ATTR_MAP = {
@@ -492,8 +706,7 @@ const NODE_LABEL_ATTR_MAP = {
 }
 const nodeLabelAttrMapper = makeAttrMapper<NodeAttrs>(NODE_LABEL_ATTR_MAP)
 function nodeAttrsToLabelStyle(nodeAttrs: NodeAttrs, styleContext: StyleContext): Mark['attrs'] {
-  const attrs = nodeLabelAttrMapper(nodeAttrs, styleContext)
-  return attrs
+  return nodeLabelAttrMapper(nodeAttrs, styleContext)
 }
 
 const nodeLayoutAttrMapper = makeAttrMapper<NodeAttrs>({
@@ -508,8 +721,7 @@ const EDGE_ATTR_MAP = {
 }
 const edgeAttrMapper = makeAttrMapper<EdgeAttrs>(EDGE_ATTR_MAP)
 function edgeAttrsToStyle(edgeAttrs: EdgeAttrs, styleContext: StyleContext): Mark['attrs'] {
-  const attrs = edgeAttrMapper(edgeAttrs, styleContext)
-  return attrs
+  return edgeAttrMapper(edgeAttrs, styleContext)
 }
 
 const GRAPH_ATTR_MAP: Partial<Record<keyof GraphAttrs, keyof MarkAttrs>> = {

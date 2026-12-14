@@ -19,7 +19,7 @@
 | `src/gantt/`     | Gantt diagram                                |
 | `src/dot/`       | DOT diagram                                  |
 | `src/class/`     | Class diagram                                |
-| `src/util/`      | Cross-diagram helpers (layout, text, shape). |
+| `src/util/`      | Cross-diagram helpers (`graph-layout/` pure SVG layout & Manhattan router, `graph-scene/` text backend, text, shape). |
 | `src/__tests__/` | Integration snapshot tests.                  |
 
 ## ASCII / Plain-Text Plans

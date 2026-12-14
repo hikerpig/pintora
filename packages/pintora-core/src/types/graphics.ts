@@ -242,11 +242,15 @@ type ArcCommandType = 'A' | 'a'
 // C x1 y1, x2 y2, x y
 type CurveCommandType = 'C' | 'c'
 
+// Q x1 y1, x y
+type QuadCurveCommandType = 'Q' | 'q'
+
 export type PathCommand =
   | [BinaryCommandType, number, number]
   | [SingleCommandType]
   | [ArcCommandType, ...number[]]
   | [CurveCommandType, number, number, number, number, number, number]
+  | [QuadCurveCommandType, number, number, number, number]
 
 export type Bounds = {
   left: number

@@ -1,6 +1,6 @@
 import * as pintora from '@pintora/core'
 import { renderTextDiagramPlan } from '@pintora/core'
-import { stripStartEmptyLines } from '@pintora/test-shared'
+import { EXAMPLES, stripStartEmptyLines } from '@pintora/test-shared'
 import { testDraw, prepareDiagramConfig, traverseGraphicsIR } from '../../__tests__/test-util'
 import { classDiagram, type ClassConf, type ClassIR } from '../index'
 import { RowConfig, __testing } from '../artist'
@@ -247,6 +247,145 @@ describe('class-artist', () => {
       })
       expect(layout.contentHeight).toBeGreaterThan(0)
       expect(layout.size.height).toBeGreaterThan(layout.contentHeight)
+    })
+  })
+
+  describe('edgeType: ortho & namespace frames', () => {
+    it('emits 1 unified orthogonal path per relation with port-anchored multiplicity labels and note avoidance', () => {
+      const code = stripStartEmptyLines(`
+      classDiagram
+        @param edgeType ortho
+        class A {
+          +string id
+        }
+        class B {
+          +int count
+        }
+        class C
+        A "1" --> "many" B : rel1
+        A ..> B : rel2
+        B --> C : step
+        A --> C : skipRank
+        @note right of B : Attached note on B
+      `)
+      const result = testDraw(code)
+      const relLines: pintora.PathCommand[][] = []
+      const textMarks: string[] = []
+
+      traverseGraphicsIR(result.graphicIR, mark => {
+        if (mark.class === 'class__rel-line' && Array.isArray(mark.attrs?.path)) {
+          relLines.push(mark.attrs.path as pintora.PathCommand[])
+        }
+        if (mark.type === 'text' && mark.attrs?.text) {
+          textMarks.push(String(mark.attrs.text))
+        }
+      })
+
+      // Single semantic <path> per relation (4 relations -> 4 paths, no dummy half-edge split)
+      expect(relLines.length).toBe(4)
+
+      for (const cmds of relLines) {
+        let cx = 0
+        let cy = 0
+        for (const cmd of cmds) {
+          if (cmd[0] === 'M') {
+            cx = cmd[1]
+            cy = cmd[2]
+          } else if (cmd[0] === 'L') {
+            const dx = Math.abs(cmd[1] - cx)
+            const dy = Math.abs(cmd[2] - cy)
+            expect(dx <= 0.5 || dy <= 0.5).toBe(true)
+            cx = cmd[1]
+            cy = cmd[2]
+          } else if (cmd[0] === 'Q') {
+            cx = cmd[3]
+            cy = cmd[4]
+          }
+        }
+      }
+
+      expect(textMarks).toEqual(expect.arrayContaining(['1', 'many', 'rel1', 'rel2', 'Attached note on B']))
+    })
+
+    it('renders dashed compound namespace group frames and headers in SVG', () => {
+      const code = stripStartEmptyLines(`
+      classDiagram
+        @param edgeType ortho
+        class Billing.Invoice {
+          +decimal total
+        }
+        class Billing.LineItem
+        class Auth.Account
+        Billing.Invoice *-- Billing.LineItem : contains
+        Auth.Account --> Billing.Invoice : pays
+      `)
+      const result = testDraw(code)
+      const nsLabels: string[] = []
+      const nsRects: any[] = []
+
+      traverseGraphicsIR(result.graphicIR, mark => {
+        if (mark.class === 'class__namespace-label') {
+          nsLabels.push(String(mark.attrs?.text))
+        }
+        if (mark.class === 'class__namespace-rect') {
+          nsRects.push(mark)
+        }
+      })
+
+      expect(nsLabels).toEqual(['Billing', 'Auth'])
+      expect(nsRects.length).toBe(2)
+      nsRects.forEach(r => {
+        expect(r.attrs.lineDash).toEqual([4, 4])
+        expect(r.attrs.width).toBeGreaterThan(0)
+        expect(r.attrs.height).toBeGreaterThan(0)
+      })
+    })
+
+    it('keeps all relation endpoints anchored onto Fruit box when @note right of Fruit is present (polyline and ortho)', () => {
+      for (const mode of ['polyline', 'ortho'] as const) {
+        const code =
+          mode === 'ortho'
+            ? EXAMPLES.class.code.replace('classDiagram', 'classDiagram\n  @param edgeType ortho')
+            : EXAMPLES.class.code
+        const result = testDraw(code)
+
+        let fruitBox: { left: number; right: number; top: number; bottom: number } | undefined
+        const relPaths: pintora.PathCommand[][] = []
+
+        traverseGraphicsIR(result.graphicIR, mark => {
+          if (mark.type === 'group' && mark.class === 'class__entity' && mark.itemId === 'class-Fruit') {
+            const rect = mark.children[0] as pintora.Rect
+            const tx = mark.matrix ? Number(mark.matrix[6]) : 0
+            const ty = mark.matrix ? Number(mark.matrix[7]) : 0
+            fruitBox = {
+              left: tx + rect.attrs.x,
+              top: ty + rect.attrs.y,
+              right: tx + rect.attrs.x + rect.attrs.width,
+              bottom: ty + rect.attrs.y + rect.attrs.height,
+            }
+          }
+          if (mark.class === 'class__rel-line' && Array.isArray(mark.attrs?.path)) {
+            relPaths.push(mark.attrs.path as pintora.PathCommand[])
+          }
+        })
+
+        expect(fruitBox).toBeDefined()
+        const fb = fruitBox!
+
+        const pointOnFruitBorder = (x: number, y: number) =>
+          x >= fb.left - 1.5 && x <= fb.right + 1.5 && y >= fb.top - 1.5 && y <= fb.bottom + 1.5
+
+        // Apple -> Fruit, Banana -> Fruit (2 incoming endpoints) and Fruit -> Bag (1 outgoing endpoint)
+        // must all touch Fruit's actual box rather than floating above the right-hand Note
+        let touchesFruitCount = 0
+        for (const cmds of relPaths) {
+          const first = cmds[0] as ['M', number, number]
+          const last = cmds[cmds.length - 1] as ['L', number, number]
+          if (pointOnFruitBorder(first[1], first[2])) touchesFruitCount++
+          if (pointOnFruitBorder(last[1], last[2])) touchesFruitCount++
+        }
+        expect(touchesFruitCount).toBe(3)
+      }
     })
   })
 })

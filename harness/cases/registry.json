@@ -269,6 +269,66 @@
         "require_svg": false,
         "require_browser_png": false
       }
+    },
+    {
+      "id": "er.ortho-crowfoot-stubs-01",
+      "diagram_type": "er",
+      "title": "ER orthogonal Manhattan routing with crow-foot marker stubs and inheritance",
+      "input_file": "er/ortho-crowfoot-stubs-01.pintora",
+      "tags": ["ortho", "routing", "cardinality"],
+      "checks": ["svg-structure", "svg-ortho", "ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "class.ortho-namespace-and-notes-01",
+      "diagram_type": "class",
+      "title": "Class orthogonal Manhattan routing with namespace frames, multiplicity labels, and notes",
+      "input_file": "class/ortho-namespace-and-notes-01.pintora",
+      "tags": ["ortho", "routing", "namespace", "note"],
+      "checks": ["svg-structure", "svg-ortho", "ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "component.ortho-nested-packages-01",
+      "diagram_type": "component",
+      "title": "Component orthogonal Manhattan routing across packages and interfaces",
+      "input_file": "component/ortho-nested-packages-01.pintora",
+      "tags": ["ortho", "routing", "group", "interface"],
+      "checks": ["svg-structure", "svg-ortho", "ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "dot.ortho-subgraph-shapes-01",
+      "diagram_type": "dot",
+      "title": "DOT orthogonal Manhattan routing with subgraph, diamond, ellipse, and circle ports",
+      "input_file": "dot/ortho-subgraph-shapes-01.pintora",
+      "tags": ["ortho", "routing", "subgraph", "shapes"],
+      "checks": ["svg-structure", "svg-ortho", "ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
     }
   ]
 }

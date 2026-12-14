@@ -5,6 +5,7 @@ import {
   last,
   makeMark,
   movePointPosition,
+  Point,
   Rect,
   safeAssign,
   Text,
@@ -21,20 +22,28 @@ import {
   makeEmptyGroup,
   makeLabelBg,
 } from '../util/artist-util'
-import { calcBound, calcTextBound } from '../util/bound'
+import { BaseArtist } from '../util/base-artist'
+import { calcBound, calcTextBound, updateBoundsByPoints } from '../util/bound'
 import type { EnhancedConf } from '../util/config'
-import { DagreWrapper } from '../util/dagre-wrapper'
 import { setDevGlobal } from '../util/env'
 import { getFontConfig } from '../util/font-config'
-import { BaseEdgeData, LayoutGraph, LayoutNode } from '../util/graph'
-import { getPointsCurvePath, getPointsLinearPath } from '../util/line-util'
+import { LayoutGraph, LayoutNode } from '../util/graph'
+import {
+  getLayoutSolver,
+  type EdgeRoutingMode,
+  type GraphLayoutInput,
+  type LayoutAttachedNoteInput,
+  type LayoutDirection,
+  type LayoutEdgeInput,
+  type LayoutNodeInput,
+  type PositionedBox,
+  type PositionedEdge,
+} from '../util/graph-layout'
+import { buildEdgePath } from '../util/line-util'
 import { makeBounds, positionGroupContents, tryExpandBounds } from '../util/mark-positioner'
 import { ClassConf, getConf } from './config'
 import { ClassIR, ClassRelation, Note, Relation, TClass } from './db'
-import { BaseArtist } from '../util/base-artist'
-import { buildClassLayoutGraph } from './layout/graph-builder'
 import { getClassRelationEndpoints } from './layout/relation'
-import type { ClassLayoutAdapter, ClassLayoutEdgeSegment, ClassLayoutSize } from './layout/types'
 
 class ClassArtist extends BaseArtist<ClassIR, ClassConf> {
   customDraw(ir, config, opts) {
@@ -57,6 +66,8 @@ class ClassArtist extends BaseArtist<ClassIR, ClassConf> {
       gBounds,
       padX: conf.diagramPadding,
       padY: conf.diagramPadding,
+      useMaxWidth: (conf as any).useMaxWidth,
+      containerSize: opts?.containerSize,
       titleMark: titleResult.titleMark,
       titleSize: titleResult.titleSize,
     })
@@ -72,19 +83,73 @@ const artist = new ClassArtist()
 
 // Layout constants for relation edges
 const DUMMY_NODE_PADDING = { width: 10, height: 4 }
-const DUMMY_NODE_SIZE = 1
 const ARROW_SIZE = 8
 const DASH_PATTERN: number[] = [2, 2]
+const NAMESPACE_DASH_PATTERN: number[] = [4, 4]
+
+function normalizeLayoutDirection(layoutDirection?: string): LayoutDirection {
+  return layoutDirection === 'LR' || layoutDirection === 'RL' || layoutDirection === 'BT' ? layoutDirection : 'TB'
+}
+
+function mapNotePlacement(placement: string): LayoutAttachedNoteInput['placement'] {
+  switch (placement) {
+    case 'LEFT_OF':
+      return 'left'
+    case 'RIGHT_OF':
+      return 'right'
+    case 'TOP_OF':
+      return 'top'
+    case 'BOTTOM_OF':
+      return 'bottom'
+    default:
+      return 'right'
+  }
+}
+
+function getClassRelationTargetStub(relation: Relation): number {
+  switch (relation) {
+    case Relation.INHERITANCE:
+    case Relation.COMPOSITION:
+    case Relation.AGGREGATION:
+      return 22
+    case Relation.ASSOCIATION:
+      return 18
+    case Relation.LINK:
+    default:
+      return 12
+  }
+}
+
+type PreparedNamespace = {
+  id: string
+  name: string
+  headerDims: TSize
+}
+
+type PreparedClass = {
+  classObj: TClass
+  builder: EntityMarkBuilder
+  size: TSize
+  parentId?: string
+}
+
+type PreparedNote = {
+  id: string
+  note: Note
+  textDims: TSize
+  width: number
+  height: number
+  fontConfig: IFont
+}
 
 class ClassDiagramDraw {
-  dagreWrapper: DagreWrapper
   rootMark: Group
+  namespaceGroupMark = makeEmptyGroup()
   relationGroupMark = makeEmptyGroup()
   markBuilder: EntityMarkBuilder
   theme: ITheme
   fontConfig: IFont
   protected elementBounds = makeBounds()
-  protected endpointLabelMarks = new Map<number, { start?: Text; end?: Text }>()
 
   constructor(
     public ir: ClassIR,
@@ -96,31 +161,166 @@ class ClassDiagramDraw {
 
   drawTo(rootMark: Group) {
     this.rootMark = rootMark
-    const { graph: g } = buildClassLayoutGraph(
-      this.ir,
-      {
-        layoutDirection: this.conf.layoutDirection,
-        nodesep: this.conf.nodesep,
-        edgesep: this.conf.edgesep,
-        ranksep: this.conf.ranksep,
-        edgeType: this.conf.edgeType,
-      },
-      this.createSvgLayoutAdapter(),
-    )
-    this.dagreWrapper = new DagreWrapper(g)
-    rootMark.children.push(this.relationGroupMark)
+    const isOrtho = this.conf.edgeType === 'ortho'
 
-    for (const note of this.ir.notes) {
-      this.drawNote(note)
+    const layoutNodes: LayoutNodeInput[] = []
+    const layoutNotes: LayoutAttachedNoteInput[] = []
+    const layoutEdges: LayoutEdgeInput[] = []
+
+    const namespaces = new Map<string, PreparedNamespace>()
+    const preparedClasses: PreparedClass[] = []
+
+    // Stage A: Measure classes, compound namespace groups, notes, and relations
+    for (const classObj of Object.values(this.ir.classes)) {
+      let parentId: string | undefined
+      if (classObj.namespace) {
+        const nsId = `ns:${classObj.namespace}`
+        if (!namespaces.has(nsId)) {
+          const nsFont = getFontConfig(this.conf, { fontWeight: 'bold' })
+          const headerDims = calculateTextDimensions(classObj.namespace, nsFont)
+          namespaces.set(nsId, {
+            id: nsId,
+            name: classObj.namespace,
+            headerDims,
+          })
+          layoutNodes.push({
+            id: nsId,
+            kind: 'group',
+            width: headerDims.width + 28,
+            height: headerDims.height + 24,
+            minWidth: headerDims.width + 28,
+            headerHeight: headerDims.height + 12,
+            padding: {
+              top: headerDims.height + 20,
+              right: 16,
+              bottom: 16,
+              left: 16,
+            },
+          })
+        }
+        parentId = nsId
+      }
+
+      const prepared = this.measureSvgClass(classObj, parentId)
+      preparedClasses.push(prepared)
+      layoutNodes.push({
+        id: classObj.fullName,
+        kind: 'node',
+        parentId,
+        width: prepared.size.width,
+        height: prepared.size.height,
+      })
     }
 
-    this.dagreWrapper.doLayout()
-    this.dagreWrapper.callNodeOnLayout()
-    this.dagreWrapper.callEdgeOnLayout()
+    const preparedNotes: PreparedNote[] = []
+    this.ir.notes.forEach((note, idx) => {
+      if (!note.target || !this.ir.classes[note.target]) return
+      const noteId = note.id || `class-note-${idx}`
+      const noteFont: IFont = { fontSize: this.conf.fontSize, fontFamily: this.conf.fontFamily, fontWeight: 'normal' }
+      const textDims = calculateTextDimensions(note.text, noteFont)
+      const width = textDims.width + 2 * this.conf.noteMargin
+      const height = textDims.height + 2 * this.conf.noteMargin
+      preparedNotes.push({
+        id: noteId,
+        note,
+        textDims,
+        width,
+        height,
+        fontConfig: noteFont,
+      })
+      layoutNotes.push({
+        id: noteId,
+        targetId: note.target,
+        placement: mapNotePlacement(note.placement),
+        width,
+        height,
+        margin: this.conf.noteMargin,
+      })
+    })
+
+    this.ir.relations.forEach((relation, index) => {
+      const endpoints = getClassRelationEndpoints(relation)
+      const labelSize = this.textSize(relation.label) ?? undefined
+      const startLabelSize = this.textSize(endpoints.startLabel) ?? undefined
+      const endLabelSize = this.textSize(endpoints.endLabel) ?? undefined
+
+      const startStubLength = 12 + (startLabelSize ? 6 : 0)
+      const endStubLength = getClassRelationTargetStub(relation.relation) + (endLabelSize ? 6 : 0)
+
+      layoutEdges.push({
+        id: `class-rel-${index}`,
+        from: endpoints.sourceId,
+        to: endpoints.targetId,
+        labelSize,
+        startLabelSize,
+        endLabelSize,
+        startStubLength,
+        endStubLength,
+        polylineSplitWithDummy: !isOrtho,
+        dummyLabelPadding: DUMMY_NODE_PADDING,
+      })
+    })
+
+    // Stage B: Solve pure-data layout
+    const layoutInput: GraphLayoutInput = {
+      direction: normalizeLayoutDirection(this.conf.layoutDirection),
+      edgeRouting: this.conf.edgeType as EdgeRoutingMode,
+      nodesep: this.conf.nodesep,
+      edgesep: this.conf.edgesep,
+      ranksep: this.conf.ranksep,
+      orthoCornerRadius: this.conf.orthoCornerRadius,
+      avoidLabelOnBorder: true,
+      nodes: layoutNodes,
+      notes: layoutNotes,
+      edges: layoutEdges,
+    }
+    const layout = getLayoutSolver('dagre').solve(layoutInput)
+
+    // Stage C: Emit namespace frames, positioned classes, notes, and relation edges
+    if (namespaces.size > 0) {
+      rootMark.children.push(this.namespaceGroupMark)
+      for (const ns of namespaces.values()) {
+        const box = layout.nodes.get(ns.id)
+        if (box) {
+          this.emitNamespaceFrame(ns, box)
+        }
+      }
+    }
+
+    for (const pc of preparedClasses) {
+      rootMark.children.push(pc.builder.group)
+      const box = layout.nodes.get(pc.classObj.fullName)
+      if (box) {
+        pc.builder.onLayout({
+          x: box.x,
+          y: box.y,
+          width: box.width,
+          height: box.height,
+        } as LayoutNode)
+      }
+    }
+
+    rootMark.children.push(this.relationGroupMark)
+
+    for (const pn of preparedNotes) {
+      const box = layout.notes.get(pn.id)
+      if (box) {
+        this.emitNote(pn, box)
+      }
+    }
+
+    this.ir.relations.forEach((relation, index) => {
+      const edge = layout.edges.get(`class-rel-${index}`)
+      if (!edge) return
+      if (isOrtho || !edge.dummySegments) {
+        this.emitOrthoRelation(relation, edge)
+      } else {
+        this.emitPolylineSplitRelation(relation, edge)
+      }
+    })
 
     return {
-      /** graph bounds */
-      gBounds: tryExpandBounds(this.dagreWrapper.getGraphBounds(), this.elementBounds),
+      gBounds: tryExpandBounds({ ...layout.bounds }, this.elementBounds),
     }
   }
 
@@ -129,19 +329,9 @@ class ClassDiagramDraw {
     return calculateTextDimensions(text, this.fontConfig)
   }
 
-  private createSvgLayoutAdapter(): ClassLayoutAdapter {
-    return {
-      measureClass: classObj => this.measureSvgClass(classObj),
-      measureRelationLabel: relation => this.textSize(relation.label),
-      measureEndpointLabel: label => calculateTextDimensions(label, this.fontConfig),
-      makeRelationDummyNode: (relation, input) => this.makeSvgRelationDummyNode(relation, input.labelSize),
-      makeRelationEdge: (relation, input) => this.makeSvgRelationEdge(relation, input.index, input.segment),
-    }
-  }
-
-  private measureSvgClass(classObj: TClass) {
+  private measureSvgClass(classObj: TClass, parentId?: string): PreparedClass {
     const markBuilder = new EntityMarkBuilder(null, this.conf)
-    markBuilder.addHeader(classObj.fullName, classObj.annotation)
+    markBuilder.addHeader(classObj.label || classObj.name || classObj.fullName, classObj.annotation)
     this.markBuilder = markBuilder
     markBuilder.group.itemId = classObj.itemId
 
@@ -160,120 +350,241 @@ class ClassDiagramDraw {
       })),
     ])
 
-    this.rootMark.children.push(markBuilder.group)
-
-    const entitySize = markBuilder.getSize()
     return {
-      id: classObj.fullName,
-      ...entitySize,
-      onLayout(data) {
-        markBuilder.onLayout(data)
-      },
+      classObj,
+      builder: markBuilder,
+      size: markBuilder.getSize(),
+      parentId,
     }
   }
 
-  private makeSvgRelationDummyNode(relation: ClassRelation, labelSize: ClassLayoutSize | null) {
-    return {
-      width: labelSize ? labelSize.width + DUMMY_NODE_PADDING.width : DUMMY_NODE_SIZE,
-      height: labelSize ? labelSize.height + DUMMY_NODE_PADDING.height : DUMMY_NODE_SIZE,
-      isDummy: true,
-      onLayout: (data: LayoutNode) => {
-        if (!relation.label || !labelSize) return
-        const relText = makeMark(
-          'text',
-          {
-            text: relation.label,
-            fill: this.conf.relationTextColor,
-            textAlign: 'center',
-            textBaseline: 'middle',
-            x: data.x,
-            y: data.y,
-            ...this.fontConfig,
-          },
-          { class: 'class__rel-text' },
-        )
-        const relTextBg = makeLabelBg(labelSize, { x: data.x, y: data.y }, { fill: this.conf.labelBackground })
-        const labelBounds = calcBound([relTextBg])
-        tryExpandBounds(this.elementBounds, labelBounds)
-        this.relationGroupMark.children.push(relTextBg, relText)
+  private emitNamespaceFrame(ns: PreparedNamespace, box: PositionedBox) {
+    const nsFont = getFontConfig(this.conf, { fontWeight: 'bold' })
+    const frameRect = makeMark(
+      'rect',
+      {
+        x: box.left,
+        y: box.top,
+        width: box.width,
+        height: box.height,
+        fill: this.theme.groupBackground || 'transparent',
+        stroke: this.conf.entityBorderColor,
+        radius: this.conf.entityRadius + 2,
+        lineDash: NAMESPACE_DASH_PATTERN,
       },
-    }
+      { class: 'class__namespace-rect' },
+    )
+    const headerText = makeMark(
+      'text',
+      {
+        text: ns.name,
+        x: box.left + 10,
+        y: box.top + 8,
+        fill: this.conf.entityTextColor,
+        textAlign: 'left',
+        textBaseline: 'hanging',
+        ...nsFont,
+      },
+      { class: 'class__namespace-label' },
+    )
+    const group = makeMark(
+      'group',
+      {},
+      {
+        children: [frameRect, headerText],
+        class: 'class__namespace',
+      },
+    )
+    this.namespaceGroupMark.children.push(group)
+    tryExpandBounds(this.elementBounds, {
+      left: box.left,
+      top: box.top,
+      right: box.right,
+      bottom: box.bottom,
+      width: box.width,
+      height: box.height,
+    })
   }
 
-  private makeSvgRelationEdge(relation: ClassRelation, index: number, segment: ClassLayoutEdgeSegment) {
+  private emitNote(pn: PreparedNote, box: PositionedBox) {
+    const group = makeMark('group', { x: 0, y: 0 }, { children: [], class: 'class__note' })
+    this.rootMark.children.push(group)
+
+    const rectAttrs = getBaseNote(this.theme)
+    safeAssign(rectAttrs, {
+      x: box.left,
+      y: box.top,
+      width: box.width,
+      height: box.height,
+    })
+    const noteRect: Rect = {
+      type: 'rect',
+      class: 'note__bg',
+      attrs: rectAttrs,
+    }
+
+    const textMark: Text = {
+      type: 'text',
+      attrs: {
+        fill: this.conf.noteTextColor,
+        text: pn.note.text,
+        textBaseline: 'middle',
+        x: box.left + this.conf.noteMargin,
+        y: box.top + pn.textDims.height / 2 + this.conf.noteMargin,
+        width: box.width,
+        ...pn.fontConfig,
+      },
+    }
+
+    group.children.push(noteRect, textMark)
+    tryExpandBounds(this.elementBounds, {
+      left: box.left,
+      top: box.top,
+      right: box.right,
+      bottom: box.bottom,
+      width: box.width,
+      height: box.height,
+    })
+  }
+
+  private emitPolylineSplitRelation(relation: ClassRelation, edge: PositionedEdge) {
+    const { startPoints, endPoints, dummyCenter } = edge.dummySegments!
     const endpoints = getClassRelationEndpoints(relation)
-    const startLabelSize = this.textSize(endpoints.startLabel)
-    const endLabelSize = this.textSize(endpoints.endLabel)
-    const relationLabelSize = this.textSize(relation.label)
-    const edgeSpaceWidth = Math.max(startLabelSize?.width || 0, endLabelSize?.width || 0, relationLabelSize?.width || 0)
-    const endpointLabelSize = segment === 'start' ? startLabelSize : endLabelSize
-    const minlen = endpointLabelSize ? 1 + Math.ceil(endpointLabelSize.height / this.conf.ranksep) : 1
 
-    return {
-      minlen,
-      width: edgeSpaceWidth,
-      onLayout: (data: BaseEdgeData) => {
-        const lineMark = this.createEdgeLineMark(data, relation.dashed)
-        this.relationGroupMark.children.push(lineMark)
+    const startLine = this.createEdgeLineMark(startPoints, relation.dashed)
+    const endLine = this.createEdgeLineMark(endPoints, relation.dashed)
+    this.relationGroupMark.children.push(startLine, endLine)
 
-        if (segment === 'end') {
-          this.drawSvgRelationArrow(data, relation)
-        }
+    if (relation.label) {
+      const labelSize = this.textSize(relation.label)
+      if (labelSize) {
+        this.emitCenterLabel(relation.label, labelSize, dummyCenter)
+      }
+    }
 
-        this.positionEndpointLabel(index, segment, data)
-      },
+    if (endPoints.length >= 2) {
+      const lastPoint = endPoints[endPoints.length - 1]
+      const arrowRad = calcDirection(endPoints[endPoints.length - 2], lastPoint)
+      this.emitRelationArrow(lastPoint, arrowRad, relation)
+    }
+
+    if (endpoints.startLabel && startPoints.length >= 2) {
+      const anchor = startPoints[2] || startPoints[startPoints.length - 1]
+      this.emitLegacyEndpointLabel(endpoints.startLabel, anchor)
+    }
+    if (endpoints.endLabel && endPoints.length >= 2) {
+      const anchor = endPoints[endPoints.length - 2] || endPoints[endPoints.length - 1]
+      this.emitLegacyEndpointLabel(endpoints.endLabel, anchor)
     }
   }
 
-  private getEndpointLabelMark(relationIndex: number, segment: ClassLayoutEdgeSegment, label?: string) {
-    if (!label) return undefined
-    const state = this.endpointLabelMarks.get(relationIndex) || {}
-    const existing = state[segment]
-    if (existing) return existing
+  private emitOrthoRelation(relation: ClassRelation, edge: PositionedEdge) {
+    if (edge.points.length < 2) return
+    const endpoints = getClassRelationEndpoints(relation)
+    const startClearance = 12 + (endpoints.startLabel ? 6 : 0)
+    const endClearance = getClassRelationTargetStub(relation.relation) + (endpoints.endLabel ? 6 : 0)
 
+    updateBoundsByPoints(this.elementBounds, edge.points)
+    const lineMark = this.createEdgeLineMark(edge.points, relation.dashed, {
+      startClearance,
+      endClearance,
+    })
+    this.relationGroupMark.children.push(lineMark)
+
+    const lastPoint = edge.points[edge.points.length - 1]
+    const inwardArrowRad = edge.targetNormalRad + Math.PI
+    this.emitRelationArrow(lastPoint, inwardArrowRad, relation)
+
+    if (relation.label && edge.labelCenter) {
+      const labelSize = this.textSize(relation.label)
+      if (labelSize) {
+        this.emitCenterLabel(relation.label, labelSize, edge.labelCenter)
+      }
+    }
+
+    if (endpoints.startLabel && edge.startLabelAnchor) {
+      const mark = makeMark('text', {
+        text: endpoints.startLabel,
+        x: edge.startLabelAnchor.point.x,
+        y: edge.startLabelAnchor.point.y,
+        textAlign: edge.startLabelAnchor.textAlign,
+        textBaseline: edge.startLabelAnchor.textBaseline,
+        fill: this.conf.relationLineColor,
+        class: 'class__label',
+        ...this.fontConfig,
+      })
+      this.relationGroupMark.children.push(mark)
+      tryExpandBounds(this.elementBounds, calcTextBound(mark, this.fontConfig))
+    }
+
+    if (endpoints.endLabel && edge.endLabelAnchor) {
+      const mark = makeMark('text', {
+        text: endpoints.endLabel,
+        x: edge.endLabelAnchor.point.x,
+        y: edge.endLabelAnchor.point.y,
+        textAlign: edge.endLabelAnchor.textAlign,
+        textBaseline: edge.endLabelAnchor.textBaseline,
+        fill: this.conf.relationLineColor,
+        class: 'class__label',
+        ...this.fontConfig,
+      })
+      this.relationGroupMark.children.push(mark)
+      tryExpandBounds(this.elementBounds, calcTextBound(mark, this.fontConfig))
+    }
+  }
+
+  private emitCenterLabel(text: string, labelSize: TSize, center: Point) {
+    const relText = makeMark(
+      'text',
+      {
+        text,
+        fill: this.conf.relationTextColor,
+        textAlign: 'center',
+        textBaseline: 'middle',
+        x: center.x,
+        y: center.y,
+        ...this.fontConfig,
+      },
+      { class: 'class__rel-text' },
+    )
+    const relTextBg = makeLabelBg(labelSize, center, { fill: this.conf.labelBackground })
+    tryExpandBounds(this.elementBounds, calcBound([relTextBg]))
+    this.relationGroupMark.children.push(relTextBg, relText)
+  }
+
+  private emitLegacyEndpointLabel(label: string, anchor: Point) {
     const mark = makeMark('text', {
       text: label,
       fill: this.conf.relationLineColor,
       class: 'class__label',
+      ...movePointPosition(anchor, { x: 5, y: 0 }),
       ...this.fontConfig,
     })
     this.relationGroupMark.children.push(mark)
-    state[segment] = mark
-    this.endpointLabelMarks.set(relationIndex, state)
-    return mark
+    tryExpandBounds(this.elementBounds, calcTextBound(mark, this.fontConfig))
   }
 
-  private positionEndpointLabel(relationIndex: number, segment: ClassLayoutEdgeSegment, data: BaseEdgeData) {
-    const relation = this.ir.relations[relationIndex]
-    const endpoints = getClassRelationEndpoints(relation)
-    const label = segment === 'start' ? endpoints.startLabel : endpoints.endLabel
-    const labelMark = this.getEndpointLabelMark(relationIndex, segment, label)
-    if (!labelMark || data.points.length < 2) return
-
-    const pointIndex = segment === 'start' ? 2 : data.points.length - 2
-    const anchor = data.points[pointIndex] || data.points[data.points.length - 1]
-    safeAssign(labelMark.attrs, movePointPosition(anchor, { x: 5, y: 0 }))
-    const labelBounds = calcTextBound(labelMark, this.fontConfig)
-    tryExpandBounds(this.elementBounds, labelBounds)
-  }
-
-  private drawSvgRelationArrow(data: BaseEdgeData, relation: ClassRelation) {
-    const lastPoint = data.points[data.points.length - 1]
-    const pointsForDirection = data.points.slice(-2)
-    const arrowRad = calcDirection.apply(null, pointsForDirection)
-    const arrowHeadType: ArrowType = RELATION_TO_ARROW_TYPE[relation.relation]
+  private emitRelationArrow(dest: Point, arrowRad: number, relation: ClassRelation) {
+    const arrowHeadType: ArrowType | undefined = RELATION_TO_ARROW_TYPE[relation.relation]
     if (!arrowHeadType) return
-    const arrowMark = drawArrowTo(lastPoint, ARROW_SIZE, arrowRad, {
+    const arrowMark = drawArrowTo(dest, ARROW_SIZE, arrowRad, {
       color: this.conf.relationLineColor,
       type: arrowHeadType,
     })
     this.relationGroupMark.children.push(arrowMark)
   }
 
-  /** Creates a line mark for an edge segment */
-  private createEdgeLineMark(data: BaseEdgeData, dashed: boolean) {
+  private createEdgeLineMark(
+    points: Point[],
+    dashed?: boolean,
+    clearances?: { startClearance?: number; endClearance?: number },
+  ) {
     const { conf } = this
-    const newPath = conf.edgeType === 'curved' ? getPointsCurvePath(data.points) : getPointsLinearPath(data.points)
+    const newPath = buildEdgePath(points, conf.edgeType, {
+      cornerRadius: conf.orthoCornerRadius,
+      startClearance: clearances?.startClearance,
+      endClearance: clearances?.endClearance,
+    })
     return makeMark(
       'path',
       {
@@ -284,115 +595,6 @@ class ClassDiagramDraw {
       },
       { class: 'class__rel-line' },
     )
-  }
-
-  protected drawNote(note: Note) {
-    const { id, text } = note
-    const g = this.dagreWrapper.g
-
-    const targetNodeOption = g.node(note.target)
-    if (!targetNodeOption) {
-      return
-    }
-
-    const group = makeMark(
-      'group',
-      {
-        x: 0,
-        y: 0,
-      },
-      { children: [], class: 'class__note' },
-    )
-    const { rootMark, conf, theme } = this
-    rootMark.children.push(group)
-
-    const fontConfig = { fontSize: conf.fontSize, fontFamily: conf.fontFamily }
-    const textDims = calculateTextDimensions(text, fontConfig)
-    const rectAttrs = getBaseNote(theme)
-    const noteModel = {
-      width: textDims.width + 2 * conf.noteMargin,
-      height: textDims.height + 2 * conf.noteMargin,
-    }
-    const noteRect: Rect = {
-      type: 'rect',
-      class: 'note__bg',
-      attrs: rectAttrs,
-    }
-
-    const textMark: Text = {
-      type: 'text',
-      attrs: { fill: conf.noteTextColor, text, textBaseline: 'middle', ...fontConfig },
-    }
-
-    let isHorizontal = false
-    if (note.placement === 'LEFT_OF') {
-      isHorizontal = true
-      targetNodeOption.marginl = noteModel.width
-    } else if (note.placement === 'RIGHT_OF') {
-      isHorizontal = true
-      targetNodeOption.marginr = noteModel.width
-    }
-    if (note.placement === 'TOP_OF') {
-      targetNodeOption.margint = noteModel.height
-    } else if (note.placement === 'BOTTOM_OF') {
-      targetNodeOption.marginb = noteModel.height
-    }
-    if (isHorizontal) {
-      if (targetNodeOption.height! < noteModel.height) {
-        targetNodeOption.height = noteModel.height
-      }
-    } else {
-      if (targetNodeOption.width! < noteModel.width) {
-        targetNodeOption.width = noteModel.width
-      }
-    }
-
-    g.setNode(id, {
-      mark: group,
-      width: noteModel.width,
-      height: noteModel.height,
-
-      onLayout: () => {
-        const targetNodeData = targetNodeOption as LayoutNode
-        const targetNodeStartX = targetNodeData.x - targetNodeData.width / 2
-        const targetNodeStartY = targetNodeData.y - targetNodeData.height / 2
-        let x = targetNodeStartX
-        let y = targetNodeStartY
-        if (note.placement === 'LEFT_OF') {
-          x = targetNodeStartX - noteModel.width - conf.noteMargin
-        } else if (note.placement === 'RIGHT_OF') {
-          x = targetNodeData.x + targetNodeData.width / 2 + conf.noteMargin
-        }
-        if (note.placement === 'TOP_OF') {
-          y = targetNodeStartY - noteModel.height - conf.noteMargin
-        } else if (note.placement === 'BOTTOM_OF') {
-          y = targetNodeStartY + targetNodeData.height + noteModel.height + conf.noteMargin
-        }
-
-        safeAssign(textMark.attrs, {
-          x: x + conf.noteMargin,
-          y: y + textDims.height / 2 + conf.noteMargin,
-          width: noteModel.width,
-        })
-
-        safeAssign(rectAttrs, {
-          x,
-          y,
-          width: noteModel.width,
-          height: noteModel.height,
-        })
-
-        const node = g.node(id)
-        if (isHorizontal) {
-          node.outerLeft = x
-          node.outerRight = x + noteModel.width
-        } else {
-          node.outerTop = y
-          node.outerBottom = y + noteModel.height
-        }
-      },
-    })
-    group.children.push(noteRect, textMark)
   }
 }
 
@@ -704,7 +906,6 @@ class EntityMarkBuilder {
           y: layout.bodySectionBounds.y,
           fill: this.conf.entityBodyBackground,
           stroke: this.conf.entityBorderColor,
-          // opacity: 0.4, // for layout debug
         },
         {
           class: 'class__section-bg',

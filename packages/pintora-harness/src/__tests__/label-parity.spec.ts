@@ -91,14 +91,14 @@ digraph G {
     code: `
 classDiagram
   title: Entities
-  class Animal {
+  class Core.Animal {
     +String name
     +eat()
   }
-  class Dog {
+  class Pets.Dog {
     +bark()
   }
-  Dog --|> Animal : extends
+  Pets.Dog --|> Core.Animal : extends
 `,
   },
 ]
@@ -164,10 +164,10 @@ describe('checkSvgTextLabelParity (all 8 diagrams)', () => {
     expect(containsExpectedLabel('客户订单', '客户')).toBe(true)
 
     const classLabels = extractExpectedDomainLabels('class', {
-      classes: { A: { name: 'A' }, B: { name: 'B' } },
+      classes: { 'Billing.A': { name: 'A', namespace: 'Billing' }, B: { name: 'B' } },
       relations: [{ label: 'uses', labelLeft: '1', labelRight: '0..*' }],
     })
-    expect(classLabels).toEqual(expect.arrayContaining(['1', '0..*', 'uses']))
+    expect(classLabels).toEqual(expect.arrayContaining(['Billing', '1', '0..*', 'uses']))
 
     const compLabels = extractExpectedDomainLabels('component', {
       groups: { g1: { name: 'Backend', groupType: 'package' } },

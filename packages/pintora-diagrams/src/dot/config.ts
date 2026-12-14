@@ -10,6 +10,7 @@ export type DOTConf = BaseFontConfig & {
   nodesep: number
   edgesep: number
   edgeType: EdgeType
+  orthoCornerRadius: number
 
   nodePadding: number
   nodeBorderRadius: number
@@ -30,6 +31,7 @@ export const defaultConfig: DOTConf = {
   nodesep: 20,
   edgesep: 10,
   edgeType: 'polyline',
+  orthoCornerRadius: 6,
 
   nodePadding: 8,
   nodeBorderRadius: 2,

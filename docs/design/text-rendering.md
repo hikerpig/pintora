@@ -4,7 +4,7 @@ Status: Living Design (Engineering Contract); implemented and verified across al
 
 Date: 2026-12-06
 
-Related: [ADR-0001](../adr/0001-dual-target-text-compilation.md) · [Authoring Guide](../guide/ascii-text-plan-authoring.md) · [Change Archive & Closure](../changes/archive/dual-target-text-architecture/design.md#delivery--closure)
+Related: [ADR-0001](../adr/0001-dual-target-text-compilation.md) · [Graph Layout & SVG Manhattan Routing](graph-layout-and-manhattan-routing.md) · [Authoring Guide](../guide/ascii-text-plan-authoring.md) · [Change Archive & Closure](../changes/archive/dual-target-text-architecture/design.md#delivery--closure)
 
 ---
 
@@ -109,4 +109,3 @@ pnpm ai:lint                                                      # .ai/, docs/,
 - **Non-Goals**: Rewriting mature SVG `artist.ts` implementations; adding diagonal/curved Bresenham rasterization to `TextPlanRenderer`; automatically flipping `rankdir` or cropping columns when `maxWidth` is exceeded.
 - **Known Non-Blocking Boundaries**:
   1. Nested `activate` spans in `sequence/text-artist.ts` render on the single lifeline column `C[idx]` using `'heavy'` (`┃`, depth 0) and `'double'` (`║`, depth ≥ 1) strokes rather than horizontal offset columns.
-  2. `extractExpectedDomainLabels` does not include `class` `namespace` titles in SVG-vs-Text parity checks because the SVG class artist does not currently render namespace group headers.
