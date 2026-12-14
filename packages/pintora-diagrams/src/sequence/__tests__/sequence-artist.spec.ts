@@ -74,6 +74,22 @@ describe('sequence-artist', () => {
     expect(texts).toContain('only here')
   })
 
+  it('draws a participant that only appears in an activate statement', () => {
+    const code = `
+    sequenceDiagram
+      A->>B: hi
+      activate C
+    `
+    const result = testDraw(code)
+    const texts = []
+    const walk = mark => {
+      if (mark.type === 'text') texts.push(mark.attrs.text)
+      ;(mark.children || []).forEach(walk)
+    }
+    walk(result.graphicIR.mark)
+    expect(texts).toContain('C')
+  })
+
   describe('empty group blocks', () => {
     function findNonFiniteNumbers(value: unknown, path = 'graphicIR', found: string[] = []) {
       if (typeof value === 'number') {
