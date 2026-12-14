@@ -345,6 +345,22 @@ sequenceDiagram
     })
   })
 
+  it('turns every \\n into a line break, not only the first one', () => {
+    const example = stripStartEmptyLines(`
+sequenceDiagram
+  participant A as "Alice\\nthe\\nfirst"
+  loop one\\ntwo\\nthree
+    A-->B: four\\nfive\\nsix
+  end
+  @note right of B: seven\\neight\\nnine
+  `)
+    parse(example)
+    const result = db.getDiagramIR()
+    expect(result.actors.A.description).toEqual('Alice\nthe\nfirst')
+    const messageTexts = result.messages.map(o => o.text).filter(s => Boolean(s))
+    expect(messageTexts).toEqual(['one\ntwo\nthree', 'four\nfive\nsix', 'seven\neight\nnine'])
+  })
+
   it('keywords can appear in messages', () => {
     const example = stripStartEmptyLines(`
 sequenceDiagram
