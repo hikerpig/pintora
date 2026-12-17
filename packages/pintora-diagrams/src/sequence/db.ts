@@ -255,7 +255,7 @@ class SequenceDB extends BaseDb {
   parseMessage(str: string) {
     const _str = str.trim()
     const message = {
-      text: _str.replace(/\\n/, '\n'),
+      text: _str.replace(/\\n/g, '\n'),
       wrap: false,
     }
     logger.debug('parseMessage:', message)
