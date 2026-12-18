@@ -368,8 +368,8 @@ importers:
         specifier: ^3.0.2
         version: 3.0.2
       '@types/dedent':
-        specifier: ^0.7.0
-        version: 0.7.0
+        specifier: ^1.0.0
+        version: 1.7.2(babel-plugin-macros@3.1.0)
       '@types/nearley':
         specifier: ^2.11.1
         version: 2.11.2
@@ -3858,8 +3858,9 @@ packages:
   '@types/debug@4.1.12':
     resolution: {integrity: sha512-vIChWdVG3LG1SMxEvI/AK+FWJthlrqlTu7fbrlywTkkaONwk/UAGaULXRlf8vkzFBLVm0zkMdCquhL5aOjhXPQ==}
 
-  '@types/dedent@0.7.0':
-    resolution: {integrity: sha512-EGlKlgMhnLt/cM4DbUSafFdrkeJoC9Mvnj0PUCU7tFmTjMjNRT957kXCx0wYm3JuEq4o4ZsS5vG+NlkM2DMd2A==}
+  '@types/dedent@1.7.2':
+    resolution: {integrity: sha512-iSPTrLlAygLy7ivCyumME9eHkXb/yFZh4BN8nnOQrhixed8aUGgwNESEwe+zTg9wwBS1AMoOrk17YSy5kIN0hw==}
+    deprecated: This is a stub types definition. dedent provides its own type definitions, so you do not need this installed.
 
   '@types/eslint-scope@3.7.7':
     resolution: {integrity: sha512-MzMFlSLBqNF2gcHWO0G1vP/YQyfvrxZ0bF+u7mzUdZ1/xK4A4sru+nraZz5i3iEIk1l1uyicaDVTB4QbbEkAYg==}
@@ -15686,7 +15687,11 @@ snapshots:
     dependencies:
       '@types/ms': 0.7.34
 
-  '@types/dedent@0.7.0': {}
+  '@types/dedent@1.7.2(babel-plugin-macros@3.1.0)':
+    dependencies:
+      dedent: 1.7.0(babel-plugin-macros@3.1.0)
+    transitivePeerDependencies:
+      - babel-plugin-macros
 
   '@types/eslint-scope@3.7.7':
     dependencies:
