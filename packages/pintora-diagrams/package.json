@@ -53,7 +53,7 @@
     "@types/d3-interpolate": "^3.0.1",
     "@types/d3-scale": "^4.0.2",
     "@types/d3-shape": "^3.0.2",
-    "@types/dedent": "^0.7.0",
+    "@types/dedent": "^1.0.0",
     "@types/nearley": "^2.11.1",
     "@types/node": "^16.11.7",
     "@types/tinycolor2": "^1.4.3",
