@@ -1,6 +1,7 @@
 import { IDiagram } from '@pintora/core'
 import db, { ErDiagramIR } from './db'
 import artist from './artist'
+import textArtist from './text-artist'
 import { parse } from './parser'
 import { configKey, ErConf } from './config'
 import { eventRecognizer, ErDiagramItemDatas } from './event-recognizer'
@@ -15,6 +16,7 @@ export const erDiagram: IDiagram<ErDiagramIR, ErConf> = {
     parse,
   }),
   artist,
+  textArtist,
   configKey,
   eventRecognizer,
   clear() {
