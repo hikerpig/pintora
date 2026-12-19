@@ -1,0 +1,379 @@
+{
+  "cases": [
+    {
+      "id": "er.relationship-spacing-01",
+      "diagram_type": "er",
+      "title": "ER horizontal marker should stay outside entity border",
+      "input_file": "er/relationship-spacing-01.pintora",
+      "tags": ["spacing", "cardinality", "layout"],
+      "checks": ["svg-structure", "entity-border-clearance", "relationship-label-lane-stability"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": true,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "sequence.lifeline-label-separation-01",
+      "diagram_type": "sequence",
+      "title": "Sequence lifeline label should keep top spacing",
+      "input_file": "sequence/lifeline-label-separation-01.pintora",
+      "tags": ["spacing", "label", "lifeline"],
+      "checks": ["svg-structure", "lifeline-label-separation"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": true,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "er.relationship-label-lane-01",
+      "diagram_type": "er",
+      "title": "ER relationship label should keep a stable lane",
+      "input_file": "er/relationship-label-lane-01.pintora",
+      "tags": ["label", "relationship", "lane"],
+      "checks": ["svg-structure", "relationship-label-lane-stability"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": true,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "er.crowding-hotspot-01",
+      "diagram_type": "er",
+      "title": "ER crowded attributes should be preserved as a hotspot case",
+      "input_file": "er/crowding-hotspot-01.pintora",
+      "tags": ["crowding", "attributes", "layout"],
+      "checks": ["svg-structure", "crowding-hotspot"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": true,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "er.relationship-layout-ascii-01",
+      "diagram_type": "er",
+      "title": "ER ASCII relationship layout should produce visual connectors",
+      "input_file": "er/relationship-layout-ascii-01.pintora",
+      "tags": ["ascii", "relationship", "layout"],
+      "checks": ["ascii-structure", "ascii-connector-layout"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "class.relationship-layout-ascii-01",
+      "diagram_type": "class",
+      "title": "Class ASCII relationship layout should preserve UML markers and labels",
+      "input_file": "class/relationship-layout-ascii-01.pintora",
+      "tags": ["ascii", "relationship", "layout", "cjk"],
+      "checks": ["ascii-structure", "ascii-connector-layout"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "class.dashed-corner-ascii-01",
+      "diagram_type": "class",
+      "title": "Class ASCII dashed relation corners should join cleanly",
+      "input_file": "class/dashed-corner-ascii-01.pintora",
+      "tags": ["ascii", "relationship", "corner", "dashed", "cjk"],
+      "checks": ["ascii-structure", "ascii-connector-layout"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "sequence.message-label-collision-01",
+      "diagram_type": "sequence",
+      "title": "Sequence message labels should avoid collisions",
+      "input_file": "sequence/message-label-collision-01.pintora",
+      "tags": ["message", "label", "collision"],
+      "checks": ["svg-structure", "message-label-collision"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": true,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "sequence.activation-stack-clarity-01",
+      "diagram_type": "sequence",
+      "title": "Sequence activations should remain distinguishable",
+      "input_file": "sequence/activation-stack-clarity-01.pintora",
+      "tags": ["activation", "stack", "clarity"],
+      "checks": ["svg-structure", "activation-stack-clarity"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": true,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "class.multi-rank-detour-ascii-01",
+      "diagram_type": "class",
+      "title": "Class multi-rank skip edge should detour around intermediate obstacle",
+      "input_file": "class/multi-rank-detour-ascii-01.pintora",
+      "tags": ["ascii", "routing", "detour"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "component.group-and-interface-01",
+      "diagram_type": "component",
+      "title": "Component nested packages and lollipop interfaces",
+      "input_file": "component/group-and-interface-01.pintora",
+      "tags": ["ascii", "group", "interface"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "dot.subgraph-and-shapes-01",
+      "diagram_type": "dot",
+      "title": "DOT compound subgraph with ellipse, diamond, plaintext, and dashed styles",
+      "input_file": "dot/subgraph-and-shapes-01.pintora",
+      "tags": ["ascii", "subgraph", "shapes"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "activity.decision-and-loops-01",
+      "diagram_type": "activity",
+      "title": "Activity decision, switch, while loop, and attached note",
+      "input_file": "activity/decision-and-loops-01.pintora",
+      "tags": ["ascii", "decision", "loop"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "mindmap.bidirectional-cjk-01",
+      "diagram_type": "mindmap",
+      "title": "Mindmap bidirectional CJK and emoji layout",
+      "input_file": "mindmap/bidirectional-cjk-01.pintora",
+      "tags": ["ascii", "cjk", "emoji", "mindmap"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "gantt.sections-and-milestones-01",
+      "diagram_type": "gantt",
+      "title": "Gantt sections, done tasks, milestone, and markDate",
+      "input_file": "gantt/sections-and-milestones-01.pintora",
+      "tags": ["ascii", "gantt", "milestone"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "class.crossing-tracks-ascii-01",
+      "diagram_type": "class",
+      "title": "Class interleaved crossing edges separated onto distinct parallel tracks",
+      "input_file": "class/crossing-tracks-ascii-01.pintora",
+      "tags": ["ascii", "routing", "tracks"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "dot.lr-bold-compaction-01",
+      "diagram_type": "dot",
+      "title": "DOT LR horizontal compaction with heavy bold node and edge strokes",
+      "input_file": "dot/lr-bold-compaction-01.pintora",
+      "tags": ["ascii", "compact", "bold", "lr"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "sequence.nested-activation-strokes-01",
+      "diagram_type": "sequence",
+      "title": "Sequence nested activations using heavy and double single-column strokes",
+      "input_file": "sequence/nested-activation-strokes-01.pintora",
+      "tags": ["ascii", "sequence", "activation"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "er.ortho-crowfoot-stubs-01",
+      "diagram_type": "er",
+      "title": "ER orthogonal Manhattan routing with crow-foot marker stubs and inheritance",
+      "input_file": "er/ortho-crowfoot-stubs-01.pintora",
+      "tags": ["ortho", "routing", "cardinality"],
+      "checks": ["svg-structure", "svg-ortho", "ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "class.ortho-namespace-and-notes-01",
+      "diagram_type": "class",
+      "title": "Class orthogonal Manhattan routing with namespace frames, multiplicity labels, and notes",
+      "input_file": "class/ortho-namespace-and-notes-01.pintora",
+      "tags": ["ortho", "routing", "namespace", "note"],
+      "checks": ["svg-structure", "svg-ortho", "ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "component.ortho-nested-packages-01",
+      "diagram_type": "component",
+      "title": "Component orthogonal Manhattan routing across packages and interfaces",
+      "input_file": "component/ortho-nested-packages-01.pintora",
+      "tags": ["ortho", "routing", "group", "interface"],
+      "checks": ["svg-structure", "svg-ortho", "ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "dot.ortho-subgraph-shapes-01",
+      "diagram_type": "dot",
+      "title": "DOT orthogonal Manhattan routing with subgraph, diamond, ellipse, and circle ports",
+      "input_file": "dot/ortho-subgraph-shapes-01.pintora",
+      "tags": ["ortho", "routing", "subgraph", "shapes"],
+      "checks": ["svg-structure", "svg-ortho", "ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "er.ortho-lr-sharp-01",
+      "diagram_type": "er",
+      "title": "ER LR orthogonal routing with sharp orthoCornerRadius: 0 corners",
+      "input_file": "er/ortho-lr-sharp-01.pintora",
+      "tags": ["ortho", "routing", "lr", "sharp"],
+      "checks": ["svg-structure", "svg-ortho", "ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "class.ortho-selfloop-parallel-01",
+      "diagram_type": "class",
+      "title": "Class orthogonal routing with self-loop and parallel bidirectional edges",
+      "input_file": "class/ortho-selfloop-parallel-01.pintora",
+      "tags": ["ortho", "routing", "self-loop", "parallel"],
+      "checks": ["svg-structure", "svg-ortho", "ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "dot.ortho-lr-parallel-selfloop-01",
+      "diagram_type": "dot",
+      "title": "DOT LR sharp orthogonal routing with self-loop and parallel edges",
+      "input_file": "dot/ortho-lr-parallel-selfloop-01.pintora",
+      "tags": ["ortho", "routing", "lr", "self-loop", "parallel", "sharp"],
+      "checks": ["svg-structure", "svg-ortho", "ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    }
+  ]
+}

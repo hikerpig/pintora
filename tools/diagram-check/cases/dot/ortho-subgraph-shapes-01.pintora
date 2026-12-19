@@ -1,0 +1,20 @@
+dotDiagram
+  @param edgeType ortho
+  digraph OrthoPipeline {
+    label="DOT Manhattan Pipeline"
+
+    subgraph cluster_ingest {
+      label="Ingest";
+      source [shape="ellipse", label="Source"];
+      gate [shape="diamond", label="Valid?"];
+    }
+
+    worker [shape="box", label="Transform"];
+    sink [shape="circle", label="Done"];
+
+    source -> gate [label="parse"];
+    gate -> worker [label="yes"];
+    worker -> sink [label="emit"];
+    source -> sink [label="cached"];
+    gate -> sink [style="invis"];
+  }

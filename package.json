@@ -4,6 +4,7 @@
   "description": "Monorepo for pintora project",
   "workspaces": [
     "packages/**",
+    "tools/**",
     "demo",
     "website"
   ],
@@ -17,6 +18,8 @@
     "compile:browser": "pnpm exec turbo run compile --concurrency=10 --filter='!@pintora/cli'",
     "coverage": "pnpm exec jest --coverage",
     "demo:dev": "cd demo && npm run dev",
+    "diagram:check": "node tools/diagram-check/bin/diagram-check check --target text --suite all",
+    "diagram:check:test": "pnpm --filter @pintora/diagram-check test",
     "format": "npm run prettier -- --write",
     "format:check": "npm run prettier -- --check",
     "lint": "eslint packages/*/src/**/*.{ts,js}",

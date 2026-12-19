@@ -1,0 +1,35 @@
+{
+  "name": "@pintora/diagram-check",
+  "private": true,
+  "description": "Internal diagram structural & text/SVG check tool for Pintora",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "bin": {
+    "diagram-check": "./bin/diagram-check"
+  },
+  "scripts": {
+    "compile": "rimraf lib tsconfig.tsbuildinfo && tsc --emitDeclarationOnly && rolldown -c rolldown.config.mjs",
+    "watch": "tsc --noEmit -w",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@pintora/core": "workspace:^0.8.1",
+    "@pintora/diagrams": "workspace:^0.8.3",
+    "@pintora/standalone": "workspace:^0.8.2",
+    "canvas": "^3.2.3",
+    "consola": "^3.0.0",
+    "jsdom": "^29.0.0",
+    "yargs": "^17.7.2"
+  },
+  "optionalDependencies": {
+    "playwright": "^1.55.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/jsdom": "^28.0.0",
+    "@types/node": "^18.12.0",
+    "@types/yargs": "^17.0.33",
+    "rolldown": "1.5.1",
+    "typescript": "^6.0.0"
+  }
+}

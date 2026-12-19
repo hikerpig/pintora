@@ -1,0 +1,24 @@
+erDiagram
+  @param layoutDirection LR
+  @param edgeType ortho
+  @param orthoCornerRadius 0
+  title: ER LR Sharp Orthogonal Routing
+
+  ACCOUNT {
+    int id PK
+    string email
+  }
+
+  SESSION {
+    int id PK
+    string token
+  }
+
+  AUDIT_LOG {
+    int id PK
+    string action
+  }
+
+  ACCOUNT ||--o{ SESSION : opens
+  ACCOUNT ||--o{ AUDIT_LOG : records
+  SESSION ||--o{ AUDIT_LOG : emits

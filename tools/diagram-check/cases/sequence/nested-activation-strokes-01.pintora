@@ -1,0 +1,5 @@
+sequenceDiagram
+  Client->>+API: request
+  API->>+API: nested compute
+  API-->>-API: inner result
+  API-->>-Client: response

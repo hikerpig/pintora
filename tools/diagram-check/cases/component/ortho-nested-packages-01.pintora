@@ -1,0 +1,18 @@
+componentDiagram
+  @param edgeType ortho
+  title: Component Manhattan Nested Routing
+
+  package "Core" {
+    () GraphicsIR
+    [Registry]
+  }
+
+  package "Runtime" {
+    [SvgRenderer]
+    [TextRenderer]
+  }
+
+  [CLI] --> [Registry] : loads
+  [SvgRenderer] ..> GraphicsIR : consumes
+  [TextRenderer] ..> GraphicsIR : formats
+  [CLI] --> [SvgRenderer] : invokes

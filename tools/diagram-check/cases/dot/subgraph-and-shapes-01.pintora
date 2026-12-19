@@ -1,0 +1,13 @@
+dotDiagram
+  digraph Pipeline {
+    subgraph cluster_stage {
+      label="Stage"
+      Init [shape=ellipse]
+      Decide [shape=diamond, label="Ready?"]
+      Init -> Decide
+    }
+    Done [shape=box, style=dashed]
+    Note [shape=plaintext, label="End"]
+    Decide -> Done [style=dashed, label="next"]
+    Done -> Note
+  }

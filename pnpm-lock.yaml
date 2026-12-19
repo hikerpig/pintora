@@ -395,52 +395,6 @@ importers:
         specifier: ^6.0.0
         version: 6.0.3
 
-  packages/pintora-harness:
-    dependencies:
-      '@pintora/cli':
-        specifier: workspace:^0.9.0
-        version: link:../pintora-cli
-      '@pintora/core':
-        specifier: workspace:^0.8.1
-        version: link:../pintora-core
-      '@pintora/diagrams':
-        specifier: workspace:^0.8.3
-        version: link:../pintora-diagrams
-      '@pintora/renderer':
-        specifier: workspace:^0.8.1
-        version: link:../pintora-renderer
-      '@pintora/standalone':
-        specifier: workspace:^0.8.2
-        version: link:../pintora-standalone
-      canvas:
-        specifier: ^3.2.3
-        version: 3.2.3
-      consola:
-        specifier: ^3.0.0
-        version: 3.2.3
-      jsdom:
-        specifier: ^29.0.0
-        version: 29.1.1(canvas@3.2.3)
-      playwright:
-        specifier: ^1.55.0
-        version: 1.60.0
-      yargs:
-        specifier: ^17.7.2
-        version: 17.7.2
-    devDependencies:
-      '@types/jsdom':
-        specifier: ^28.0.0
-        version: 28.0.0
-      '@types/node':
-        specifier: ^18.12.0
-        version: 18.18.6
-      '@types/yargs':
-        specifier: ^17.0.33
-        version: 17.0.33
-      typescript:
-        specifier: ^6.0.0
-        version: 6.0.3
-
   packages/pintora-renderer:
     dependencies:
       '@antv/g-canvas':
@@ -589,6 +543,53 @@ importers:
         version: 0.12.5
 
   packages/test-shared: {}
+
+  tools/diagram-check:
+    dependencies:
+      '@pintora/core':
+        specifier: workspace:^0.8.1
+        version: link:../../packages/pintora-core
+      '@pintora/diagrams':
+        specifier: workspace:^0.8.3
+        version: link:../../packages/pintora-diagrams
+      '@pintora/standalone':
+        specifier: workspace:^0.8.2
+        version: link:../../packages/pintora-standalone
+      canvas:
+        specifier: ^3.2.3
+        version: 3.2.3
+      consola:
+        specifier: ^3.0.0
+        version: 3.2.3
+      jsdom:
+        specifier: ^29.0.0
+        version: 29.1.1(canvas@3.2.3)
+      yargs:
+        specifier: ^17.7.2
+        version: 17.7.2
+    optionalDependencies:
+      playwright:
+        specifier: ^1.55.0
+        version: 1.60.0
+    devDependencies:
+      '@types/jest':
+        specifier: ^30.0.0
+        version: 30.0.0
+      '@types/jsdom':
+        specifier: ^28.0.0
+        version: 28.0.0
+      '@types/node':
+        specifier: ^18.12.0
+        version: 18.18.6
+      '@types/yargs':
+        specifier: ^17.0.33
+        version: 17.0.33
+      rolldown:
+        specifier: 1.5.1
+        version: 1.5.1
+      typescript:
+        specifier: ^6.0.0
+        version: 6.0.3
 
   website:
     dependencies:
@@ -3101,7 +3102,6 @@ packages:
   '@rolldown/binding-darwin-arm64@1.4.0':
     resolution: {integrity: sha512-vROGxLbehwpEJznzoVmAt6unArrRCBVTXAaBnldxHCASDhenMULoPjqZzkWwnQ3/20C/pERj/adTTr9PQynl6w==}
     engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [arm64]
     os: [darwin]
 
   '@rolldown/binding-darwin-arm64@1.5.1':
@@ -14631,8 +14631,11 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.32.12(typescript@6.0.3)
     transitivePeerDependencies:
+      - bufferutil
       - supports-color
       - typescript
+      - utf-8-validate
+      - worker-loader
 
   '@percy/cli-command@1.32.12(typescript@6.0.3)':
     dependencies:
@@ -14653,8 +14656,11 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.32.12(typescript@6.0.3)
     transitivePeerDependencies:
+      - bufferutil
       - supports-color
       - typescript
+      - utf-8-validate
+      - worker-loader
 
   '@percy/cli-doctor@1.32.12(typescript@6.0.3)':
     dependencies:
@@ -14700,8 +14706,11 @@ snapshots:
       '@percy/cli-command': 1.32.12(typescript@6.0.3)
       yaml: 2.9.0
     transitivePeerDependencies:
+      - bufferutil
       - supports-color
       - typescript
+      - utf-8-validate
+      - worker-loader
 
   '@percy/cli-upload@1.32.12(typescript@6.0.3)':
     dependencies:
@@ -14709,8 +14718,11 @@ snapshots:
       fast-glob: 3.3.2
       probe-image-size: 7.5.0
     transitivePeerDependencies:
+      - bufferutil
       - supports-color
       - typescript
+      - utf-8-validate
+      - worker-loader
 
   '@percy/cli@1.32.12(typescript@6.0.3)':
     dependencies:
@@ -15094,7 +15106,7 @@ snapshots:
     dependencies:
       '@types/estree': 1.0.8
       estree-walker: 2.0.2
-      picomatch: 4.0.4
+      picomatch: 4.0.7
     optionalDependencies:
       rollup: 2.79.2
 
@@ -21395,13 +21407,15 @@ snapshots:
     dependencies:
       find-up: 3.0.0
 
-  playwright-core@1.60.0: {}
+  playwright-core@1.60.0:
+    optional: true
 
   playwright@1.60.0:
     dependencies:
       playwright-core: 1.60.0
     optionalDependencies:
       fsevents: 2.3.2
+    optional: true
 
   posix-character-classes@0.1.1: {}
 
