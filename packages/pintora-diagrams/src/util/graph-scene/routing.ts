@@ -455,19 +455,21 @@ function placeEdgeLabel(
   endSpan: number,
   sourceBox: GridBox,
   targetBox: GridBox,
+  obstacleBoxes: GridBox[] = [],
 ): GridPoint {
   const labelW = stringCellWidth(label)
   const markerCells = markerOccupiedCells(route, startSpan, endSpan)
 
   let candidate: GridPoint = rawLabelPoint ? { ...rawLabelPoint } : midpoint(route)
 
-  // Check if candidate overlaps any marker cell or endpoint box
+  // Check if candidate overlaps any marker cell, endpoint box, or obstacle box
   const collides = (p: GridPoint): boolean => {
     const left = p.x - Math.floor(labelW / 2)
     const right = left + labelW - 1
     for (let x = left; x <= right; x++) {
       if (markerCells.has(`${x},${p.y}`)) return true
       if (pointInsideBox({ x, y: p.y }, sourceBox) || pointInsideBox({ x, y: p.y }, targetBox)) return true
+      if (obstacleBoxes.some(box => pointInsideBox({ x, y: p.y }, box))) return true
     }
     return false
   }
@@ -852,6 +854,10 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
     for (const bucket of buckets) {
       bucket.channelStart += cumulativeShift
       bucket.channelEnd += cumulativeShift
+      for (const it of bucket.items) {
+        it.channelStart += cumulativeShift
+        it.channelEnd += cumulativeShift
+      }
       if (bucket.items.length <= 1) continue
 
       const sorted = bucket.items.slice().sort((a, b) => a.u - b.u || a.v - b.v || a.edgeIdx - b.edgeIdx)
@@ -885,6 +891,10 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
         const delta = trackCount - avail
         shiftDownstream(axis, bucket.channelStart, delta)
         bucket.channelEnd += delta
+        for (const it of bucket.items) {
+          if (it.channelStart > bucket.channelStart) it.channelStart += delta
+          if (it.channelEnd >= bucket.channelStart) it.channelEnd += delta
+        }
         cumulativeShift += delta
         avail = trackCount
       }
@@ -892,7 +902,8 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
       const startOffset = Math.floor((avail - trackCount) / 2)
       for (const it of sorted) {
         const t = itemTrack.get(it.edgeIdx) ?? 0
-        assignedMidCoord.set(it.edgeIdx, bucket.channelStart + startOffset + t)
+        const bucketCoord = bucket.channelStart + startOffset + t
+        assignedMidCoord.set(it.edgeIdx, clamp(bucketCoord, it.channelStart, it.channelEnd))
       }
     }
   }
@@ -952,7 +963,17 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
 
     let labelPoint: GridPoint | undefined
     if (edge.label) {
-      labelPoint = placeEdgeLabel(route, edge.label, rawLabelPoint, startSpan, endSpan, sourceBox, targetBox)
+      const labelObstacles = [...concreteNodeEntries.map(entry => entry.box), ...allNoteBoxes]
+      labelPoint = placeEdgeLabel(
+        route,
+        edge.label,
+        rawLabelPoint,
+        startSpan,
+        endSpan,
+        sourceBox,
+        targetBox,
+        labelObstacles,
+      )
     }
 
     let startLabelPoint: GridPoint | undefined

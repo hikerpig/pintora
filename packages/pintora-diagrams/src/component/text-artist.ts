@@ -12,27 +12,25 @@ const COMPONENT_LINE_STYLE: Record<LineType, { stroke: 'solid' | 'dashed'; hasAr
 }
 
 export function componentIRToGraphScene(ir: ComponentDiagramIR, conf: ComponentConf): GraphScene {
-  const nodes: GraphSceneNode[] = []
-
-  for (const group of Object.values(ir.groups)) {
-    const label = group.label || group.name
-    const sublabel = !conf.hideGroupType && group.groupType ? `[${group.groupType}]` : undefined
-    nodes.push({
-      kind: 'group',
-      id: group.name,
-      parentId: group.parent,
-      label,
-      sublabel,
-      stroke: 'dashed',
-    })
+  const parentMap = new Map<string, string>()
+  for (const grp of Object.values(ir.groups)) {
+    for (const child of grp.children) {
+      if ('name' in child) {
+        parentMap.set(child.name, grp.name)
+      }
+    }
   }
 
+  const nodes: GraphSceneNode[] = []
+
+  // Keep node insertion order aligned with SVG artist (components -> interfaces -> groups)
+  // so Dagre resolves same-rank ordering consistently across SVG and text outputs.
   for (const comp of Object.values(ir.components)) {
     const label = comp.label || comp.name
     nodes.push({
       kind: 'box',
       id: comp.name,
-      parentId: comp.parent,
+      parentId: parentMap.get(comp.name) ?? comp.parent,
       lines: label.split('\n'),
     })
   }
@@ -42,9 +40,22 @@ export function componentIRToGraphScene(ir: ComponentDiagramIR, conf: ComponentC
     nodes.push({
       kind: 'box',
       id: interf.name,
-      parentId: interf.parent,
+      parentId: parentMap.get(interf.name) ?? interf.parent,
       lines: [`() ${label}`],
       borderless: true,
+    })
+  }
+
+  for (const group of Object.values(ir.groups)) {
+    const label = group.label || group.name
+    const sublabel = !conf.hideGroupType && group.groupType ? `[${group.groupType}]` : undefined
+    nodes.push({
+      kind: 'group',
+      id: group.name,
+      parentId: parentMap.get(group.name) ?? group.parent,
+      label,
+      sublabel,
+      stroke: 'dashed',
     })
   }
 

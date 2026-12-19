@@ -222,12 +222,16 @@ export function solveEnvelopeDagre(measured: MeasuredGraphScene, opts: SolveLayo
     } else {
       directEdgeIds.add(edge.id)
       const minlen = Math.max(1, Math.ceil(requiredSpan / Math.max(1, ranksep)))
+      // Cap edge label width passed to Dagre so very long labels do not inflate column spacing,
+      // and center labelpos so labels stay near the route rather than drifting outside group boxes.
+      const layoutLabelWidth = Math.max(1, Math.min(labelWidth, 12))
       g.setEdge(
         edge.from,
         edge.to,
         {
-          width: Math.max(1, labelWidth),
+          width: layoutLabelWidth,
           height: edge.label ? 1 : 0,
+          labelpos: 'c',
           minlen,
         },
         edge.id,

@@ -2,7 +2,10 @@
  * @jest-environment node
  */
 import { diagramRegistry, renderToText } from '@pintora/core'
+import { EXAMPLES } from '@pintora/test-shared'
 import { componentDiagram } from '../index'
+import { getConf } from '../config'
+import { componentIRToGraphScene } from '../text-artist'
 
 describe('componentTextArtist (zero-DOM)', () => {
   beforeAll(() => {
@@ -47,5 +50,41 @@ componentDiagram
     expect(uni).toContain('Core')
     expect(uni).toContain('API')
     expect(uni).not.toContain('[package]')
+  })
+
+  it('orders GraphScene nodes as components -> interfaces -> groups to match SVG Dagre layout', () => {
+    componentDiagram.clear()
+    const ir = componentDiagram.parser.parse(EXAMPLES.component.code, {})
+    const scene = componentIRToGraphScene(ir, getConf(ir))
+
+    const componentCount = Object.keys(ir.components).length
+    const interfaceCount = Object.keys(ir.interfaces).length
+    const groupCount = Object.keys(ir.groups).length
+
+    expect(scene.nodes.slice(0, componentCount).every(n => n.kind === 'box' && !n.borderless)).toBe(true)
+    expect(
+      scene.nodes.slice(componentCount, componentCount + interfaceCount).every(n => n.kind === 'box' && n.borderless),
+    ).toBe(true)
+    expect(scene.nodes.slice(componentCount + interfaceCount).every(n => n.kind === 'group')).toBe(true)
+    expect(scene.nodes.length).toBe(componentCount + interfaceCount + groupCount)
+
+    const uni = renderToText(EXAMPLES.component.code)
+    const lines = uni.split('\n')
+    const rendererRow = lines.findIndex(l => l.includes('┆ @pintora/renderer'))
+    const diagramsRow = lines.findIndex(l => l.includes('┆ @pintora/diagrams'))
+    const svgRenderRow = lines.findIndex(l => l.includes('SVGRender'))
+    const renderFnRow = lines.findIndex(l => l.includes('() render()'))
+
+    expect(rendererRow).toBeGreaterThan(-1)
+    expect(diagramsRow).toBe(rendererRow)
+    expect(lines[rendererRow].indexOf('┆ @pintora/renderer')).toBeLessThan(
+      lines[diagramsRow].indexOf('┆ @pintora/diagrams'),
+    )
+    expect(renderFnRow).toBe(svgRenderRow)
+    expect(uni).toContain('register all of @pintora/diagrams')
+    expect(uni).toContain('call with GraphicsIR')
+    expect(uni).toContain('import')
+    expect(uni).toContain('generate')
+    expect(uni).toContain('accepts')
   })
 })
