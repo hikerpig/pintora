@@ -1,4 +1,5 @@
 import { buildDisplayGrid, getDisplayGlyph } from './display-grid'
+import type { HarnessFinding } from './findings'
 
 export type LabelParityResult = {
   ok: boolean
@@ -295,4 +296,49 @@ export function checkSvgTextLabelParity(opts: {
     malformedUnicodeCorners,
     nonAsciiGlyphsInAsciiOutput,
   }
+}
+
+export function parityResultToFindings(parity: Partial<LabelParityResult>): HarnessFinding[] {
+  const findings: HarnessFinding[] = []
+  if (parity.missingInSvg && parity.missingInSvg.length > 0) {
+    findings.push({
+      id: 'label-parity-missing-svg',
+      severity: 'warning',
+      message: `Missing labels in SVG: ${parity.missingInSvg.join(', ')}`,
+      ownerHint: 'diagram-svg-artist',
+    })
+  }
+  if (parity.missingInUnicode && parity.missingInUnicode.length > 0) {
+    findings.push({
+      id: 'label-parity-missing-unicode',
+      severity: 'warning',
+      message: `Missing labels in unicode text: ${parity.missingInUnicode.join(', ')}`,
+      ownerHint: 'diagram-text-artist',
+    })
+  }
+  if (parity.missingInAscii && parity.missingInAscii.length > 0) {
+    findings.push({
+      id: 'label-parity-missing-ascii',
+      severity: 'warning',
+      message: `Missing labels in ascii text: ${parity.missingInAscii.join(', ')}`,
+      ownerHint: 'diagram-text-artist',
+    })
+  }
+  if (parity.malformedUnicodeCorners) {
+    findings.push({
+      id: 'label-parity-malformed-corners',
+      severity: 'error',
+      message: 'Unicode output contains malformed corner glyphs',
+      ownerHint: 'text-plan-renderer',
+    })
+  }
+  if (parity.nonAsciiGlyphsInAsciiOutput) {
+    findings.push({
+      id: 'label-parity-non-ascii',
+      severity: 'error',
+      message: 'ASCII output contains non-ASCII diagram glyphs',
+      ownerHint: 'text-plan-renderer',
+    })
+  }
+  return findings
 }

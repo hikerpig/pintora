@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type { CheckStatus } from '../contracts'
 import type { HarnessFinding } from '../inspection/findings'
+import { type LabelParityResult, parityResultToFindings } from '../inspection/label-parity'
 import { renderAsciiPreviewSvg } from '../rendering/ascii-preview-svg'
 
 export type SideBySideInput = {
@@ -141,6 +142,17 @@ export function writeSideBySidePack(opts: {
   return { htmlPath, hasAsciiPreview: asciiPreviewSvg !== null, artifacts }
 }
 
+function readOptionalParityFindings(filePath: string): Array<Partial<HarnessFinding>> {
+  if (!fs.existsSync(filePath)) return []
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<LabelParityResult>
+    if (!parsed || typeof parsed !== 'object' || parsed.ok) return []
+    return parityResultToFindings(parsed)
+  } catch {
+    return []
+  }
+}
+
 export function buildSideBySideFromArtifactsDir(opts: {
   artifactsDir: string
   outDir: string
@@ -154,6 +166,7 @@ export function buildSideBySideFromArtifactsDir(opts: {
   const findings = [
     ...readOptionalFindings(path.join(opts.artifactsDir, 'findings.json')),
     ...readOptionalFindings(path.join(opts.artifactsDir, 'ascii-findings.json')),
+    ...readOptionalParityFindings(path.join(opts.artifactsDir, 'parity.json')),
   ]
   const { html, asciiPreviewSvg } = renderSideBySideHtml({
     caseId: opts.caseId,
@@ -161,7 +174,7 @@ export function buildSideBySideFromArtifactsDir(opts: {
     status: opts.status,
     svgContent,
     renderTxt,
-    asciiPreviewSvg: existingPreview,
+    asciiPreviewSvg: renderTxt === null ? existingPreview : null,
     findings,
   })
 

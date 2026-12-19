@@ -54,4 +54,42 @@ describe('compare / side-by-side pack', () => {
     expect(fs.existsSync(path.join(outDir, 'comparison.html'))).toBe(true)
     expect(fs.existsSync(path.join(outDir, 'ascii-preview.svg'))).toBe(true)
   })
+
+  it('regenerates ascii-preview.svg from current render.txt and includes parity findings', async () => {
+    const artifactsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pintora-compare-refresh-'))
+    const outDir = artifactsDir
+    fs.writeFileSync(path.join(artifactsDir, 'render.svg'), '<svg viewBox="0 0 10 10"></svg>')
+    fs.writeFileSync(path.join(artifactsDir, 'render.txt'), '┌───────┐\n│ NEWER │\n└───────┘')
+    fs.writeFileSync(path.join(artifactsDir, 'ascii-preview.svg'), '<svg><text>STALE</text></svg>')
+    fs.writeFileSync(path.join(artifactsDir, 'findings.json'), JSON.stringify([]))
+    fs.writeFileSync(path.join(artifactsDir, 'ascii-findings.json'), JSON.stringify([]))
+    fs.writeFileSync(
+      path.join(artifactsDir, 'parity.json'),
+      JSON.stringify({
+        ok: false,
+        expectedLabels: ['Order'],
+        missingInSvg: [],
+        missingInUnicode: ['Order'],
+        missingInAscii: [],
+        malformedUnicodeCorners: false,
+        nonAsciiGlyphsInAsciiOutput: false,
+      }),
+    )
+
+    const res = await runCompare({
+      cwd: process.cwd(),
+      artifactsDir,
+      outDir,
+      caseId: 'refresh-case',
+    })
+
+    expect(res.status).toBe('ok')
+    const preview = fs.readFileSync(path.join(outDir, 'ascii-preview.svg'), 'utf8')
+    const html = fs.readFileSync(path.join(outDir, 'comparison.html'), 'utf8')
+    expect(preview).toContain('NEWER')
+    expect(preview).not.toContain('STALE')
+    expect(html).toContain('label-parity-missing-unicode')
+    expect(html).toContain('Order')
+    expect(html).not.toContain('No findings recorded.')
+  })
 })
