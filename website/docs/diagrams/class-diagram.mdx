@@ -124,11 +124,35 @@ classDiagram
   classE --> "1" classF
 ```
 
+## Namespaces
+
+Dot-qualified class names are grouped into dashed namespace frames in both SVG and ASCII/Unicode output:
+
+```pintora play
+classDiagram
+  @param edgeType ortho
+
+  class Billing.Invoice {
+    +string invoiceId
+  }
+
+  class Billing.LineItem {
+    +int quantity
+  }
+
+  class Auth.Account {
+    +string accountId
+  }
+
+  Auth.Account "1" --> "many" Billing.Invoice : owns
+  Billing.Invoice *-- Billing.LineItem : contains
+```
+
 ## Override config
 
 You can override diagram config through `@param` directive.
 
-All available configs can be seen in the [Config page](../configuration/config.md#class).
+All available configs can be seen in the [Config page](../configuration/config.md#class). Set `@param edgeType ortho` to enable Manhattan orthogonal routing (with rounded corners controlled by `orthoCornerRadius`, default `6`; set `0` for sharp right angles).
 
 ```pintora play
 classDiagram

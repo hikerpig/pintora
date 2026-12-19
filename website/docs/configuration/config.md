@@ -44,10 +44,18 @@ pintora.default.renderTo(code, {
 ```ts
 export type PintoraConfig = {
   core: {
-    /** by default it's 'svg' */
+    /** 'svg' | 'canvas' | 'ascii', by default it's 'svg' */
     defaultRenderer: string
     defaultFontFamily: string
     useMaxWidth: boolean
+    textRenderer: {
+      /** 'unicode' (default) or 'ascii' */
+      charset: 'unicode' | 'ascii'
+      /** Optional maximum character width for plain-text output */
+      maxWidth?: number
+      /** Optional ANSI color mode: 'none' (default) | 'ansi16' | 'ansi256' | 'truecolor' */
+      colorMode?: 'none' | 'ansi16' | 'ansi256' | 'truecolor'
+    }
   }
   themeConfig: {
     theme: string
@@ -76,13 +84,23 @@ There are some common diagram config keys those - if they appears in the `*Conf`
 | layoutDirection | 'TB' or 'LR'           | A config for dagre-layout, stands for (top-bottom) or (left-right) |
 | diagramPadding  | number                 | Padding of the diagram, distance from visual content to the border |
 | useMaxWidth     | boolean                | Whether the diagram should be resized to fit container width       |
-| edgeType        | [EdgeType](#edge-type) | Edge splines type                                                  |
+| edgeType          | [EdgeType](#edge-type) | Edge splines type                                                                            |
+| orthoCornerRadius | number                 | Corner fillet radius for `edgeType: 'ortho'` in `er`, `class`, `component`, and `dot` (`6` by default; `0` for sharp right angles) |
 
 #### EdgeType
 
 - `polyline`, this is the default value
-- `ortho`, stands for orthogonal, edges are axis-aligned and bendings are right-angled
+- `ortho`, stands for orthogonal, edges are axis-aligned and bendings are right-angled (uses Manhattan routing with optional rounded corners via `orthoCornerRadius` in `er`, `class`, `component`, and `dot`)
 - `curved`, similar to 'polyline' control points, but draws curved line instead of straight one
+
+```pintora play
+erDiagram
+  @param edgeType ortho
+  @param orthoCornerRadius 0
+
+  CUSTOMER ||--o{ ORDER : places
+  ORDER ||--|{ LINE_ITEM : contains
+```
 
 ![edge type demo](https://i.imgur.com/9v3toF1.png)
 
@@ -177,6 +195,8 @@ export type ErConf = BaseFontConfig & {
   edgesep: number
 
   edgeType: EdgeType
+  /** Corner fillet radius for `edgeType: 'ortho'` edges (default `6`) */
+  orthoCornerRadius: number
   useMaxWidth: boolean
 
   minEntityWidth: number
@@ -206,6 +226,8 @@ export type ComponentConf = BaseFontConfig & {
   diagramPadding: number
 
   edgeType: EdgeType
+  /** Corner fillet radius for `edgeType: 'ortho'` edges (default `6`) */
+  orthoCornerRadius: number
   edgesep: number
   ranksep: number
 
@@ -346,6 +368,8 @@ export type DOTConf = BaseFontConfig & {
   nodesep: number
   edgesep: number
   edgeType: EdgeType
+  /** Corner fillet radius for `edgeType: 'ortho'` edges (default `6`) */
+  orthoCornerRadius: number
 
   nodePadding: number
   nodeBorderRadius: number
@@ -371,6 +395,8 @@ export type ClassConf = BaseFontConfig & {
   nodesep: number
   edgesep: number
   edgeType: EdgeType
+  /** Corner fillet radius for `edgeType: 'ortho'` edges (default `6`) */
+  orthoCornerRadius: number
 
   entityBackground: string
   entityBorderColor: string

@@ -405,6 +405,40 @@ import pintora, { IFont, PintoraConfig } from '@pintora/standalone'
 +      const fillColor = conf.pieColors[i % conf.pieColors.length]
 ```
 
+## Optional: Plain-text rendering (`textArtist`)
+
+To support zero-DOM Unicode / ASCII output via `pintora.renderToText`, `renderer: 'ascii'`, and `@pintora/cli` `.txt` export, implement the optional `textArtist` field on your `IDiagram`:
+
+```ts
+import type { IDiagramTextArtist, TextDiagramPlan } from '@pintora/core'
+import { PieChartDiagramIR } from './type'
+
+const pieTextArtist: IDiagramTextArtist<PieChartDiagramIR> = {
+  drawText(diagramIR, _config, _opts): TextDiagramPlan {
+    const lines = [
+      diagramIR.title || 'Pie Chart',
+      ...diagramIR.items.map(item => `${item.name}: ${item.count}`),
+    ]
+    const width = Math.max(1, ...lines.map(line => line.length))
+    return {
+      width,
+      height: lines.length,
+      ops: lines.map((text, y) => ({ type: 'text', x: 0, y, text, align: 'left' })),
+    }
+  },
+}
+
+// Register alongside parser and artist:
+pintora.diagramRegistry.registerDiagram('pieChart', {
+  pattern: /^\s*pie\s*\n/,
+  parser,
+  artist: pieChartArtist,
+  textArtist: pieTextArtist,
+})
+```
+
+See [ASCII / Text Renderer](./ascii-renderer.mdx) for user-facing options (`charset`, `maxWidth`, `colorMode`) and the full list of supported diagram types.
+
 ## Testing the diagram
 
 We can use any bundler to package the source code of this diagram as `dist/pintora-diagram-pie-chart.umd.js`, which can be tested in an html page to see the effect.
