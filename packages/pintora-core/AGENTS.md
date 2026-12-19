@@ -38,5 +38,5 @@
 ## Gotchas
 
 - Adding a config field cascades: themes, `type.ts`, every per-diagram `config.ts`.
-- Color and border semantics are unified across diagrams; see [`.ai/docs/glossary.md`](../../.ai/docs/glossary.md).
-- See also: [`.ai/docs/architecture/overview.md`](../../.ai/docs/architecture/overview.md).
+- Color and border semantics are unified across diagrams; see [`docs/glossary.md`](../../docs/glossary.md).
+- See also: [`docs/architecture/overview.md`](../../docs/architecture/overview.md).
