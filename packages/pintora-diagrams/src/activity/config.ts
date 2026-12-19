@@ -99,6 +99,7 @@ const configurator = makeConfigurator<ActivityConf>({
       textColor: t.textColor,
       edgeColor: t.primaryLineColor,
       keywordBackground: t.textColor,
+      noteTextColor: t.noteTextColor || t.textColor,
       labelBackground: t.canvasBackground || t.background1,
       labelTextColor: t.textColor,
     }

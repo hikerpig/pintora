@@ -5,12 +5,21 @@ export interface ITheme {
   isDark?: boolean
   /**
    * While toggling between light/dark theme, will switch to this if this is specified
+   * @deprecated Use `schemeOppositeTheme` instead (kept for backward compatibility)
    */
   schemeOppsiteTheme?: string
+  /**
+   * While toggling between light/dark theme, will switch to this if this is specified
+   */
+  schemeOppositeTheme?: string
 
   primaryColor: string
   secondaryColor: string
+  /**
+   * @deprecated Use `tertiaryColor` instead (kept for backward compatibility)
+   */
   teritaryColor: string
+  tertiaryColor?: string
 
   primaryLineColor: string
   secondaryLineColor: string
@@ -21,7 +30,11 @@ export interface ITheme {
   textColor: string
   primaryTextColor: string
   secondaryTextColor: string
+  /**
+   * @deprecated Use `tertiaryTextColor` instead (kept for backward compatibility)
+   */
   teritaryTextColor: string
+  tertiaryTextColor?: string
 
   /**
    * Background color for the canvas, by default, it will be transparent
