@@ -156,4 +156,66 @@ activityDiagram
     expect(uni).toMatch(/│\s+no\s+│/)
     expect(uni).toMatch(/└─+┐/)
   })
+
+  it('preserves terminates metadata when a terminal keyword has an attached note', () => {
+    const code = `
+activityDiagram
+  fork
+    :Branch A;
+    kill
+    note right: Aborted
+  forkagain
+    :Branch B;
+  endmerge
+  :After;
+`
+    const uni = renderToText(code)
+    expect(uni).toContain('(x) kill')
+    expect(uni).toContain('Aborted')
+    const lines = uni.split('\n')
+    const killIdx = lines.findIndex(l => l.includes('(x) kill'))
+    const killCol = lines[killIdx].indexOf('x')
+    // Must not continue straight downward from the annotated kill into the merge bar
+    expect(lines[killIdx + 1][killCol]).toBe(' ')
+  })
+
+  it('centers titles wider than the body without truncating leading characters', () => {
+    const title = 'A substantially longer activity diagram title'
+    const code = `
+activityDiagram
+  title: ${title}
+  :Run;
+`
+    const uni = renderToText(code)
+    expect(uni).toContain(title)
+    expect(uni).toContain('Run')
+    const lines = uni.split('\n')
+    expect(lines[0].trim()).toBe(title)
+  })
+
+  it('renders multiline action and note labels on separate rows', () => {
+    const code = `
+activityDiagram
+  :First
+Second;
+  @start_note right
+  Note A
+  Note B
+  @end_note
+`
+    const uni = renderToText(code)
+    expect(uni).toContain('First')
+    expect(uni).toContain('Second')
+    expect(uni).not.toContain('FirstSecond')
+    expect(uni).toContain('Note A')
+    expect(uni).toContain('Note B')
+    expect(uni).not.toContain('Note ANote B')
+    const lines = uni.split('\n')
+    const firstIdx = lines.findIndex(l => l.includes('First'))
+    const secondIdx = lines.findIndex(l => l.includes('Second'))
+    expect(secondIdx).toBe(firstIdx + 1)
+    const noteAIdx = lines.findIndex(l => l.includes('Note A'))
+    const noteBIdx = lines.findIndex(l => l.includes('Note B'))
+    expect(noteBIdx).toBe(noteAIdx + 1)
+  })
 })

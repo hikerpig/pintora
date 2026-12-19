@@ -48,25 +48,35 @@ function actionLabel(action: Action) {
 }
 
 function boxBlock(label: string, stroke?: 'solid' | 'dashed'): ActivityTextBlock {
-  const width = Math.max(MIN_BOX_WIDTH, stringCellWidth(label) + 4)
+  const lines = label.split(/\r?\n/)
+  const maxLineWidth = lines.reduce((maxW, line) => Math.max(maxW, stringCellWidth(line)), 0)
+  const width = Math.max(MIN_BOX_WIDTH, maxLineWidth + 4)
+  const height = Math.max(BOX_HEIGHT, lines.length + 2)
   const centerX = Math.floor(width / 2)
   return {
     width,
-    height: BOX_HEIGHT,
+    height,
     entry: { x: centerX, y: 0 },
-    exit: { x: centerX, y: BOX_HEIGHT - 1 },
+    exit: { x: centerX, y: height - 1 },
     ops: [
       {
         type: 'box',
         x: 0,
         y: 0,
         width,
-        height: BOX_HEIGHT,
+        height,
         ...(stroke ? { stroke } : {}),
         opaque: true,
         layer: 'node',
       },
-      { type: 'text', x: centerX, y: 1, text: label, align: 'center', layer: 'node' },
+      ...lines.map((line, idx) => ({
+        type: 'text' as const,
+        x: centerX,
+        y: 1 + idx,
+        text: line,
+        align: 'center' as const,
+        layer: 'node' as const,
+      })),
     ],
   }
 }
@@ -454,7 +464,7 @@ function attachNotes(block: ActivityTextBlock, notes: Note[], placement: string 
   const noteY = Math.max(0, main.entry.y)
   const note = shiftBlock(noteBlock, noteX, noteY)
   const ops = [...main.ops, ...note.ops]
-  const connectorY = Math.min(main.entry.y + 1, note.entry.y + 1)
+  const connectorY = main.height === 1 ? main.entry.y : Math.min(main.entry.y + 1, note.entry.y + 1)
   const connectorFrom = noteOnLeft
     ? { x: noteX + noteBlock.width - 1, y: connectorY }
     : { x: mainX + block.width - 1, y: connectorY }
@@ -466,6 +476,7 @@ function attachNotes(block: ActivityTextBlock, notes: Note[], placement: string 
     entry: main.entry,
     exit: main.exit,
     ops,
+    ...(block.terminates ? { terminates: true } : {}),
   }
 }
 
@@ -532,9 +543,15 @@ export function toActivityTextDiagramPlan(ir: ActivityDiagramIR): TextDiagramPla
   const body = shiftBlock(renderSteps(ir.steps), 0, titleOffset)
   const orphanNotes = ir.notes.filter(note => !note.target).map(note => noteBox(note))
   const fullBody = orphanNotes.length ? stackBlocks([body, ...orphanNotes]) : body
-  const ops = fullBody.ops.slice()
-  if (ir.title) ops.unshift(v2Text(Math.floor(fullBody.width / 2), 0, ir.title, 'center', 'overlay'))
-  const size = measureTextDiagramOps(ops, Math.max(fullBody.width, stringCellWidth(ir.title || '')))
+  const titleWidth = stringCellWidth(ir.title || '')
+  const finalWidth = Math.max(fullBody.width, titleWidth)
+  const centeredBody =
+    ir.title && finalWidth > fullBody.width
+      ? shiftBlock(fullBody, Math.floor((finalWidth - fullBody.width) / 2), 0)
+      : fullBody
+  const ops = centeredBody.ops.slice()
+  if (ir.title) ops.unshift(v2Text(Math.floor(finalWidth / 2), 0, ir.title, 'center', 'overlay'))
+  const size = measureTextDiagramOps(ops, finalWidth)
 
   return {
     width: size.width,
