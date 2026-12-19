@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-empty-function */
 import { pintoraStandalone } from '../index'
 import { EXAMPLES } from '@pintora/test-shared'
 
@@ -134,6 +133,59 @@ describe('pintora standalone', () => {
 
       expect(dblclick1).toHaveBeenCalledTimes(1)
       expect(dblclick2).toHaveBeenCalledTimes(1)
+    })
+
+    it('uses zero-DOM renderToText path when core.defaultRenderer is ascii', () => {
+      const code = EXAMPLES.er.code
+      pintoraStandalone.renderTo(code, {
+        container,
+        config: {
+          core: {
+            defaultRenderer: 'ascii',
+          },
+        },
+      })
+
+      expect(container.querySelector('pre')).toBeTruthy()
+      expect(container.querySelector('svg')).toBeNull()
+    })
+
+    it('uses zero-DOM renderToText path when options.renderer is ascii and restores config', () => {
+      const code = EXAMPLES.er.code
+      const parseAndDrawSpy = jest.spyOn(pintoraStandalone, 'parseAndDraw')
+      const onRender = jest.fn()
+
+      pintoraStandalone.renderTo(code, {
+        container,
+        renderer: 'ascii',
+        config: {
+          core: {
+            textRenderer: {
+              charset: 'ascii',
+            },
+          },
+        },
+        onRender,
+      })
+
+      expect(container.querySelector('pre')).toBeTruthy()
+      expect(container.querySelector('svg')).toBeNull()
+      expect(container.querySelector('pre')?.textContent).toContain('+')
+      expect(onRender).toHaveBeenCalledTimes(1)
+      expect(pintoraStandalone.getConfig().core.textRenderer.charset).toBe('unicode')
+      expect(parseAndDrawSpy).not.toHaveBeenCalled()
+      parseAndDrawSpy.mockRestore()
+    })
+
+    it('supports data-renderer="ascii" in renderContentOf', () => {
+      const parent = document.createElement('div')
+      parent.appendChild(container)
+      container.setAttribute('data-renderer', 'ascii')
+      container.innerText = EXAMPLES.sequence.code
+
+      const resultElement = pintoraStandalone.renderContentOf(container)
+      expect(resultElement.querySelector('pre')).toBeTruthy()
+      expect(resultElement.querySelector('svg')).toBeNull()
     })
   })
 
