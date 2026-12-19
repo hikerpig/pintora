@@ -66,12 +66,19 @@ const configurator = makeConfigurator<ClassConf>({
     return interpreteConfigs(CLASS_PARAM_DIRECTIVE_RULES, configParams)
   },
   getConfigFromTheme(t) {
-    const primaryCorlorInstance = tinycolor(t.primaryColor)
-    const entityBodyBackground = primaryCorlorInstance.brighten(60).toHexString()
+    const primaryColorInstance = tinycolor(t.primaryColor)
+    const entityBodyBackground = t.isDark
+      ? t.groupBackground || t.canvasBackground || t.background1
+      : primaryColorInstance.brighten(60).toHexString()
     return {
       entityBackground: t.primaryColor,
+      entityBorderColor: t.primaryBorderColor,
       entityBodyBackground,
+      entityTextColor: t.textColor,
+      labelBackground: t.canvasBackground || t.background1,
       relationLineColor: t.primaryLineColor,
+      relationTextColor: t.textColor,
+      noteTextColor: t.noteTextColor || t.textColor,
     }
   },
 })

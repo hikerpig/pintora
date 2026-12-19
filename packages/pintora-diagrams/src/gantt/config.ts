@@ -75,21 +75,17 @@ const configurator = makeConfigurator<GanttConf>({
   getConfigFromTheme(t, conf) {
     const canvasBgInstance = tinycolor(t.canvasBackground || 'white')
     const isBgLight = canvasBgInstance.isLight()
+    const isTextLight = tinycolor(t.textColor).isLight()
 
-    let fontColorOverBackground: string
-    let gridLineColor: string
-    if (isBgLight) {
-      fontColorOverBackground = PALETTE.normalDark
-      gridLineColor = tinycolor(fontColorOverBackground).lighten(20).toHexString()
-    } else {
-      fontColorOverBackground = PALETTE.white
-      gridLineColor = tinycolor(fontColorOverBackground).darken(20).toHexString()
-    }
+    const fontColorOverBackground =
+      isBgLight !== isTextLight ? t.textColor : isBgLight ? PALETTE.normalDark : PALETTE.white
+    const gridLineColor = isBgLight
+      ? tinycolor(fontColorOverBackground).lighten(20).toHexString()
+      : tinycolor(fontColorOverBackground).darken(20).toHexString()
 
-    const primaryCorlorInstance = tinycolor(t.primaryColor)
-    const sectionBackgrounds = [primaryCorlorInstance.brighten(20).desaturate(10).toHexString(), undefined]
+    const primaryColorInstance = tinycolor(t.primaryColor)
+    const sectionBackgrounds = [primaryColorInstance.brighten(20).desaturate(10).toHexString(), undefined]
 
-    tinycolor(fontColorOverBackground)
     return {
       barBackground: t.primaryColor,
       barBorderColor: t.primaryBorderColor,

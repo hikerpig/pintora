@@ -4,11 +4,13 @@ import { DRACULA, NOTE_BACKGROUND } from './palette'
 export class ThemeDark implements ITheme {
   isDark = true
   schemeOppsiteTheme = 'default'
+  schemeOppositeTheme = 'default'
 
   // primaryColor = DRACULA.pink
   primaryColor = DRACULA.purpleDark
   secondaryColor = DRACULA.pink
   teritaryColor = DRACULA.cyan
+  tertiaryColor = DRACULA.cyan
 
   primaryLineColor = DRACULA.white
   secondaryLineColor = DRACULA.white
@@ -17,6 +19,7 @@ export class ThemeDark implements ITheme {
   primaryTextColor = DRACULA.normalDark
   secondaryTextColor = DRACULA.white
   teritaryTextColor = DRACULA.normalDark
+  tertiaryTextColor = DRACULA.normalDark
 
   primaryBorderColor = DRACULA.white
   secondaryBorderColor = DRACULA.normalDark
