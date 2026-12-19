@@ -18,7 +18,7 @@ Run a single command to inspect state, checks, reviews, and inline review thread
 
 ```bash
 gh pr view <num> --json state,headRefOid,statusCheckRollup,reviews,comments
-gh api repos/<owner>/<repo>/pulls/<num>/comments \
+gh api --paginate repos/<owner>/<repo>/pulls/<num>/comments \
   --jq '.[] | {id, path, line, in_reply_to_id, user: .user.login, body}'
 ```
 
@@ -32,7 +32,7 @@ Prefer reactive wakeup over tight polling loops:
 - **Timer fallback**: check pending CI/CR in ~2–3 minute intervals for active builds (typically `build (26.x)` takes ~2–3 min and Percy ~4–5 min in this repo), backing off to ~5–10 minutes once only external reviews remain.
 - **Stop immediately** when:
   - PR is `MERGED` or `CLOSED`,
-  - all required checks are `SUCCESS` and no unresolved actionable CR comments remain for the latest `headRefOid`, or
+  - all required checks are `SUCCESS`, no unresolved actionable CR comments remain, **and** any expected review pass covers the current `headRefOid` (if a bot reviewer is still running or tied to an older `commit_sha`, wait or explicitly report that review remains pending — e.g., when a bot requires `@codex review` after a push), or
   - a failure is blocked on external credentials/infrastructure/human decision (report the exact blocker).
 
 ## 3. Triage CI Failures
