@@ -10,6 +10,7 @@ export type ErConf = BaseFontConfig & {
   edgesep: number
 
   edgeType: EdgeType
+  orthoCornerRadius: number
   useMaxWidth: boolean
 
   minEntityWidth: number
@@ -39,6 +40,7 @@ export const defaultConfig: ErConf = {
   edgesep: 80,
 
   edgeType: 'polyline',
+  orthoCornerRadius: 6,
   useMaxWidth: false,
 
   minEntityWidth: 80,

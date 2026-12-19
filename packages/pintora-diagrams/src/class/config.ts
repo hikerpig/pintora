@@ -11,6 +11,7 @@ export type ClassConf = BaseFontConfig & {
   nodesep: number
   edgesep: number
   edgeType: EdgeType
+  orthoCornerRadius: number
 
   entityBackground: string
   entityBorderColor: string
@@ -35,6 +36,7 @@ export const defaultConfig: ClassConf = {
   nodesep: 20,
   edgesep: 10,
   edgeType: 'polyline',
+  orthoCornerRadius: 6,
 
   entityBackground: PALETTE.orange,
   entityBorderColor: PALETTE.normalDark,

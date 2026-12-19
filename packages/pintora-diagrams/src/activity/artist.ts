@@ -135,11 +135,13 @@ const erArtist: IDiagramArtist<ActivityDiagramIR, ActivityConf> = {
       ...titleResult,
     })
 
-    return {
+    const graphicsIR: GraphicsIR = {
       mark: rootMark,
       width,
       height,
-    } as GraphicsIR
+    }
+
+    return graphicsIR
   },
 }
 
