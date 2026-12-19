@@ -84,11 +84,11 @@ Implemented in `packages/pintora-diagrams/src/util/graph-scene/` as a strict 6-s
 ### 3.3 `activity`, `mindmap`, `gantt`
 - Dedicated zero-DOM planners (`activity` block tree with `sloped` decision frames, `mindmap` bidirectional tree, `gantt` timeline with dual-charset `fill` bars and milestones), all emitting pure `TextDiagramPlan` v2 ops.
 
-### 3.4 Renderer, Standalone, CLI & Harness Integration
+### 3.4 Renderer, Standalone, CLI & Diagram Check Integration
 - `@pintora/renderer`: `AsciiRenderer` and `mountAsciiText(container, text)` mount `<pre>` elements; re-exports `@pintora/core`'s `renderTextDiagramPlan`.
 - `@pintora/standalone`: `renderTo` resolves `options.renderer || core.defaultRenderer` and routes `'ascii'` directly through `renderToText` + `mountAsciiText`, bypassing `parseAndDraw`.
 - `@pintora/cli`: Supports `text/plain` (`.txt`), `--charset unicode|ascii`, and `--text-color none|ansi16|ansi256|truecolor` (honoring `NO_COLOR`) by calling `pintoraStandalone.renderToText` directly in-process without JSDOM or `node-canvas`.
-- `@pintora/harness`: Provides a 3-tier validation loop — zero-DOM `check-text` (Plan v2 geometric invariants including `plan-unintended-collinear-merge` and `plan-excessive-empty-slice` across all registered cases in `harness/cases/registry.json`), `run-case --target both` (SVG + Text + boundary-aware `checkSvgTextLabelParity`), and serverless `side-by-side-pack` (`comparison.html`).
+- `@pintora/diagram-check` (`tools/diagram-check`): Provides a 3-command internal verification loop — zero-DOM `check --target text` (Plan v2 geometric invariants including `plan-unintended-collinear-merge` and `plan-excessive-empty-slice` across all 25 registered cases in `tools/diagram-check/cases/registry.json`), `check --target both` (SVG + Text + boundary-aware `checkSvgTextLabelParity`), `compare` (`comparison.html`), and optional `capture`.
 
 ---
 
@@ -97,8 +97,8 @@ Implemented in `packages/pintora-diagrams/src/util/graph-scene/` as a strict 6-s
 ```bash
 pnpm compile                                                      # All 11 workspace packages (exhaustive Record checks)
 pnpm test                                                         # Root Jest suite (includes 8/8 @jest-environment node specs)
-pnpm --filter @pintora/harness test                               # Harness unit & integration suite
-node packages/pintora-harness/lib/cli.js check-text --suite all   # Fast zero-DOM Plan v2 invariant gate (all 8/8 diagrams)
+pnpm diagram:check:test                                           # @pintora/diagram-check unit & integration suite
+pnpm diagram:check                                                # Fast zero-DOM Plan v2 invariant gate (all 8/8 diagrams)
 pnpm ai:lint                                                      # .ai/, docs/, and AGENTS.md link integrity check
 ```
 

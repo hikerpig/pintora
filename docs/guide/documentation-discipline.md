@@ -24,7 +24,7 @@ When writing designs, closure records, or review reports, keep verification cate
 | Build / Compilation | `pnpm compile` package count and result | Single-package `tsc` pass ≠ full workspace build |
 | Zero-DOM Text Tests | `@jest-environment node` test counts and covered diagram types | Passing under jsdom ≠ true zero-DOM execution |
 | SVG Regression Snapshots | Whether snapshots changed and diff nature (e.g., removed deprecated field vs. Mark tree changes) | Blind `--updateSnapshot` without human diff review |
-| `@pintora/harness` Parity | Covered diagram set, `unicode` / `ascii` dual-charset results, and known detection limits | Sample suite passing ≠ formal proof over arbitrary inputs |
+| `@pintora/diagram-check` Parity | Covered diagram set, `unicode` / `ascii` dual-charset results, and known detection limits | Sample suite passing ≠ formal proof over arbitrary inputs |
 | Docs & Link Integrity | `pnpm ai:lint` result | Editing markdown ≠ verified links |
 
 ---
@@ -50,7 +50,7 @@ Continue the sequential numbering in [`docs/adr/NNNN-<topic>.md`](../adr/README.
 
 When closing a `docs/changes/<slug>/` change:
 
-1. **Verify evidence**: Run `pnpm compile`, `pnpm test`, `pnpm --filter @pintora/harness test` (when applicable), and `pnpm ai:lint`, and review all snapshot diffs manually.
+1. **Verify evidence**: Run `pnpm compile`, `pnpm test`, `pnpm diagram:check:test` / `pnpm diagram:check` (when applicable), and `pnpm ai:lint`, and review all snapshot diffs manually.
 2. **Promote living design**: Distill settled architecture, type contracts, invariants, config precedence, and known boundaries into `docs/design/<topic>.md` (do not copy phase logs verbatim).
 3. **Sync navigation**: Update `docs/README.md`, root `AGENTS.md`, package `AGENTS.md`, and affected skills under `.ai/skills/` as needed.
 4. **Record closure & archive**: Append a concise `## Delivery & Closure` to the change's main document (`plan.md` or `design.md`) keeping only durable information: completion date, links to promoted living docs, settled deviations (if any), and known non-blocking follow-ups. Omit volatile commit hashes/ranges, branch names, and point-in-time test/case counts or scores. Move the folder to `docs/changes/archive/<slug>/`.

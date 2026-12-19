@@ -29,7 +29,7 @@ Specifically:
 - **Positive**: SVG/Canvas renders pay zero text-layout overhead; CLI, Node, Edge/WinterCG, and AI agent callers get synchronous, zero-DOM `renderToText()` without JSDOM or `@antv/g-*`.
 - **Positive**: Graph-family diagrams shrink from ~500–650 lines of per-diagram ASCII layout code to ~100–150 lines of declarative `GraphScene` mapping, with unified bug fixes for endpoint approach, 2-cell markers, Note collisions, and CJK cell widths.
 - **Positive**: Native support for both Unicode box-drawing (`unicode`) and pure 7-bit ASCII (`ascii`) output.
-- **Trade-off accepted**: Existing SVG `artist.ts` files for legacy graph diagrams are not rewritten onto `GraphScene` immediately; parity between Graphic and Text targets is enforced via TypeScript exhaustive mappings and `pintora-harness` label-parity assertions.
+- **Trade-off accepted**: Existing SVG `artist.ts` files for legacy graph diagrams are not rewritten onto `GraphScene` immediately; parity between Graphic and Text targets is enforced via TypeScript exhaustive mappings and `@pintora/diagram-check` label-parity assertions.
 
 ## Alternatives considered
 

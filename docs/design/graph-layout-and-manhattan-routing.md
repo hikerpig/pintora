@@ -4,7 +4,7 @@ Status: Living Design (Engineering Contract); implemented across `er`, `class`, 
 
 Date: 2026-12-14
 
-Related: [Dual-Target Text Rendering](text-rendering.md) · [Pintora Harness Design](pintora-harness.md) · [Architecture Overview](../architecture/overview.md)
+Related: [Dual-Target Text Rendering](text-rendering.md) · [Diagram Check Tool](diagram-check.md) · [Architecture Overview](../architecture/overview.md)
 
 ---
 
@@ -82,12 +82,12 @@ GraphicsIR -> SvgRenderer / CanvasRenderer
 ```bash
 pnpm compile
 pnpm test
-pnpm --filter @pintora/harness test
-node packages/pintora-harness/lib/cli.js check-text --suite all
+pnpm diagram:check:test
+pnpm diagram:check
 pnpm ai:lint
 ```
 
-- **`@pintora/harness` SVG Orthogonal Rules** (`packages/pintora-harness/src/inspection/`):
+- **`@pintora/diagram-check` SVG Orthogonal Rules** (`tools/diagram-check/src/inspection/`):
   - Auto-enabled when inspecting cases tagged `ortho`, declaring `svg-ortho` in `checks`, or containing `@param edgeType ortho`:
   - `svg-ortho-non-orthogonal-segment` (`error`), `svg-ortho-edge-pierces-node` (`error`), and `svg-ortho-collinear-overlap` (`warning`).
 - **Known Boundaries**:

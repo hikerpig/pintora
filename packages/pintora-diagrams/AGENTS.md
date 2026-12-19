@@ -47,6 +47,7 @@ See [`docs/patterns/diagram-three-piece.md`](../../docs/patterns/diagram-three-p
 - jsdom environment (D3 requires DOM).
 - Snapshot tests in `src/__tests__/<type>.spec.ts`.
 - Snapshot diffs always require human review.
+- After editing layout, routing, or `text-artist.ts`, run `pnpm compile && pnpm diagram:check` (zero-DOM text invariants across all 8 diagrams) and `pnpm diagram:check:test` (includes SVG ortho + label parity). For visual SVG-vs-Text inspection, run `node tools/diagram-check/bin/diagram-check compare --case <id> --out-dir /tmp/cmp`. See [`../../tools/diagram-check/README.md`](../../tools/diagram-check/README.md).
 
 ## Gotchas
 

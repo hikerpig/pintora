@@ -41,4 +41,4 @@ without JSDOM, Canvas font metrics, or SVG `Mark` construction.
 ## Testing
 
 - Every diagram should include a zero-DOM `packages/pintora-diagrams/src/<type>/__tests__/<type>-text-artist.spec.ts` with `/** @jest-environment node */` verifying both `unicode` and `ascii` charsets via `renderToText`.
-- `@pintora/harness` validates model-driven SVG vs Unicode vs ASCII label parity in `packages/pintora-harness/src/__tests__/label-parity.spec.ts`.
+- `@pintora/diagram-check` validates model-driven SVG vs Unicode vs ASCII label parity in `tools/diagram-check/src/__tests__/label-parity.spec.ts`.
