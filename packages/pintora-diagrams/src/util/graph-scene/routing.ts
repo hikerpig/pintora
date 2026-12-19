@@ -447,6 +447,18 @@ function markerOccupiedCells(route: GridPoint[], startSpan: number, endSpan: num
   return occupied
 }
 
+function distanceToRoute(p: GridPoint, route: GridPoint[]): number {
+  let best = Infinity
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1]
+    const b = route[i]
+    const cx = Math.max(Math.min(a.x, b.x), Math.min(p.x, Math.max(a.x, b.x)))
+    const cy = Math.max(Math.min(a.y, b.y), Math.min(p.y, Math.max(a.y, b.y)))
+    best = Math.min(best, Math.abs(p.x - cx) + Math.abs(p.y - cy))
+  }
+  return best
+}
+
 function placeEdgeLabel(
   route: GridPoint[],
   label: string,
@@ -460,7 +472,10 @@ function placeEdgeLabel(
   const labelW = stringCellWidth(label)
   const markerCells = markerOccupiedCells(route, startSpan, endSpan)
 
-  let candidate: GridPoint = rawLabelPoint ? { ...rawLabelPoint } : midpoint(route)
+  let candidate: GridPoint =
+    rawLabelPoint && route.length >= 2 && distanceToRoute(rawLabelPoint, route) <= 3
+      ? { ...rawLabelPoint }
+      : midpoint(route)
 
   // Check if candidate overlaps any marker cell, endpoint box, or obstacle box
   const collides = (p: GridPoint): boolean => {
@@ -475,26 +490,31 @@ function placeEdgeLabel(
   }
 
   if (collides(candidate)) {
-    // Try midpoint of the longest segment first
-    let bestSegMid = candidate
-    let bestLen = -1
+    // Try segment midpoints (longest first), then small vertical offsets along the route
+    const segMids: Array<{ point: GridPoint; len: number }> = []
     for (let i = 1; i < route.length; i++) {
       const a = route[i - 1]
       const b = route[i]
-      const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y)
-      if (len > bestLen) {
-        bestLen = len
-        bestSegMid = { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) }
-      }
+      segMids.push({
+        point: { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) },
+        len: Math.abs(b.x - a.x) + Math.abs(b.y - a.y),
+      })
     }
-    if (!collides(bestSegMid)) {
-      candidate = bestSegMid
-    } else {
-      // Shift sideward off the vertical shaft so we never overwrite an arrowhead or ER marker
-      candidate = {
-        x: candidate.x + Math.ceil(labelW / 2) + 2,
-        y: candidate.y,
-      }
+    segMids.sort((a, b) => b.len - a.len)
+
+    const fallbackCandidates: GridPoint[] = [
+      ...segMids.map(s => s.point),
+      { x: candidate.x, y: candidate.y - 1 },
+      { x: candidate.x, y: candidate.y + 1 },
+      { x: candidate.x, y: candidate.y - 2 },
+      { x: candidate.x, y: candidate.y + 2 },
+      { x: candidate.x + Math.ceil(labelW / 2) + 2, y: candidate.y },
+      { x: candidate.x - Math.ceil(labelW / 2) - 2, y: candidate.y },
+    ]
+    const valid = fallbackCandidates.find(pt => !collides(pt))
+    candidate = valid ?? {
+      x: candidate.x + Math.ceil(labelW / 2) + 2,
+      y: candidate.y,
     }
   }
 
@@ -914,6 +934,7 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
     .filter((entry): entry is { id: string; box: GridBox } => Boolean(entry.box))
   const allNoteBoxes = Array.from(noteBoxes.values())
   const trackRegistry = new TrackRegistry()
+  const placedLabelBoxes: GridBox[] = []
 
   // Step 3: Build routes with dynamic endpoint approach preservation, track separation & place labels
   const routedEdges: RoutedEdge[] = preps.map((prep, idx) => {
@@ -963,7 +984,7 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
 
     let labelPoint: GridPoint | undefined
     if (edge.label) {
-      const labelObstacles = [...concreteNodeEntries.map(entry => entry.box), ...allNoteBoxes]
+      const labelObstacles = [...concreteNodeEntries.map(entry => entry.box), ...allNoteBoxes, ...placedLabelBoxes]
       labelPoint = placeEdgeLabel(
         route,
         edge.label,
@@ -974,6 +995,19 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
         targetBox,
         labelObstacles,
       )
+      const labelW = Math.max(1, stringCellWidth(edge.label))
+      const left = labelPoint.x - Math.floor(labelW / 2) - 1
+      const right = left + labelW + 1
+      placedLabelBoxes.push({
+        left,
+        right,
+        top: labelPoint.y,
+        bottom: labelPoint.y,
+        width: right - left + 1,
+        height: 1,
+        centerX: labelPoint.x,
+        centerY: labelPoint.y,
+      })
     }
 
     let startLabelPoint: GridPoint | undefined

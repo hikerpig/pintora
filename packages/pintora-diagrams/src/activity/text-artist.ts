@@ -178,26 +178,14 @@ function connectDecisionBranchStart(ops: TextDiagramOp[], from: Point, to: Point
   const busY = to.y - 2
   const arrowY = to.y - 1
   ops.push(v2Line({ x: from.x, y: from.y + 1 }, { x: from.x, y: busY }))
-  if (to.x < from.x) {
+  if (to.x !== from.x) {
     ops.push(v2Line({ x: from.x, y: busY }, { x: to.x, y: busY }))
-  } else if (to.x > from.x) {
-    ops.push(v2Line({ x: from.x, y: busY }, { x: to.x, y: busY }))
-  }
-
-  if (label) {
-    const labelW = stringCellWidth(label)
-    if (to.x < from.x) {
-      const labelX = Math.max(0, to.x - labelW - 3)
-      ops.push(v2Text(labelX, arrowY, label))
-      ops.push(v2Line({ x: labelX + labelW + 1, y: arrowY }, { x: to.x - 1, y: arrowY }))
-    } else {
-      const labelX = to.x + 3
-      ops.push(v2Line({ x: to.x + 1, y: arrowY }, { x: labelX - 1, y: arrowY }))
-      ops.push(v2Text(labelX, arrowY, label))
-    }
   }
 
   ops.push(v2Line({ x: to.x, y: busY }, { x: to.x, y: arrowY }, { endMarker: 'arrow' }))
+  if (label) {
+    ops.push(v2Text(to.x + 2, arrowY, label))
+  }
 }
 
 function connectBranchJoin(ops: TextDiagramOp[], from: Point, to: Point) {
@@ -340,21 +328,37 @@ function switchBlock(s: Switch, renderStep: (step: Step) => ActivityTextBlock, h
 function whileBlock(wh: While, renderSteps: (steps: Step[]) => ActivityTextBlock): ActivityTextBlock {
   const head = decisionHeadBlock(wh.message)
   const body = renderSteps(wh.children)
-  const stacked = stackBlocks([head, body], [wh.confirmLabel || 'yes'])
+  const rawStacked = stackBlocks([head, body], [wh.confirmLabel || 'yes'])
+  const leftGutter = wh.denyLabel ? Math.max(4, stringCellWidth(wh.denyLabel) + 3) : 4
+  const stacked = shiftBlock(rawStacked, leftGutter, 0)
   const ops = stacked.ops.slice()
-  const returnX = stacked.width + 3
-  const loopBottomY = stacked.exit.y + 1
+  const returnX = leftGutter + rawStacked.width + 3
+  const loopBottomY = stacked.exit.y + 2
   const headRightX = stacked.entry.x + Math.floor(head.width / 2)
+  const headLeftX = stacked.entry.x - Math.floor(head.width / 2)
   const headMiddleY = head.entry.y + 1
   ops.push(v2Line({ x: stacked.exit.x, y: stacked.exit.y + 1 }, { x: stacked.exit.x, y: loopBottomY }))
   ops.push(v2Line({ x: stacked.exit.x, y: loopBottomY }, { x: returnX, y: loopBottomY }))
   ops.push(v2Line({ x: returnX, y: loopBottomY }, { x: returnX, y: headMiddleY }))
   ops.push(v2Line({ x: returnX, y: headMiddleY }, { x: headRightX + 1, y: headMiddleY }, { endMarker: 'arrow' }))
+
+  // Draw explicit false/deny bypass from left waist of the diamond around the loop body to the exit below
+  const bypassX = 0
+  const exitY = loopBottomY + 1
+  ops.push(v2Line({ x: headLeftX - 1, y: headMiddleY }, { x: bypassX, y: headMiddleY }))
+  ops.push(v2Line({ x: bypassX, y: headMiddleY }, { x: bypassX, y: exitY }))
+  ops.push(v2Line({ x: bypassX, y: exitY }, { x: stacked.exit.x, y: exitY }))
+  ops.push(v2Line({ x: stacked.exit.x, y: exitY }, { x: stacked.exit.x, y: exitY + 1 }))
   if (wh.denyLabel) {
-    const denyW = stringCellWidth(wh.denyLabel)
-    ops.push(v2Text(Math.max(0, stacked.entry.x - denyW - 2), head.exit.y + 1, wh.denyLabel))
+    ops.push(v2Text(bypassX + 2, head.exit.y + 1, wh.denyLabel))
   }
-  return { ...stacked, height: Math.max(stacked.height, loopBottomY + 1), width: returnX + 1, ops }
+  return {
+    ...stacked,
+    exit: { x: stacked.exit.x, y: exitY },
+    height: exitY + 1,
+    width: returnX + 1,
+    ops,
+  }
 }
 
 function repeatBlock(repeat: Repeat, renderSteps: (steps: Step[]) => ActivityTextBlock): ActivityTextBlock {

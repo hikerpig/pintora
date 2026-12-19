@@ -2,6 +2,7 @@
  * @jest-environment node
  */
 import { diagramRegistry, renderToText } from '@pintora/core'
+import { EXAMPLES } from '@pintora/test-shared'
 import { erDiagram } from '../index'
 
 describe('erTextArtist (zero-DOM)', () => {
@@ -78,5 +79,12 @@ erDiagram
     expect(uni).toContain('PERSON')
     // Both ISA edges converge onto a single ▽ endpoint on PERSON
     expect((uni.match(/▽/g) || []).length).toBe(1)
+  })
+
+  it('keeps completes and ISA labels separated on the official ER example', () => {
+    const uni = renderToText(EXAMPLES.er.code, { charset: 'unicode' })
+    expect(uni).toContain('completes')
+    expect((uni.match(/ISA/g) || []).length).toBe(2)
+    expect(uni).not.toContain('completes───ISA')
   })
 })

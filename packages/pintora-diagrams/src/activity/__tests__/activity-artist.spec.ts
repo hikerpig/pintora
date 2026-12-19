@@ -168,8 +168,8 @@ describe('activity-artist', () => {
     expect(text).toContain('<')
     expect(text).not.toContain('┬')
     expect(text).toMatch(/renderer type[\s\S]*│/)
-    expect(text).toMatch(/svg\s+[├┼┤─]+▼/)
-    expect(text).toMatch(/▼[├┼┤─]+canvas/)
+    expect(text).toMatch(/▼\s+svg/)
+    expect(text).toMatch(/▼\s+canvas/)
     expect(hasHorizontalLineBelowAllBoxes(plan!)).toBe(false)
   })
 

@@ -128,4 +128,32 @@ activityDiagram
     expect(asc).toContain('<  pending?  >')
     expect(asc).not.toMatch(/[┌┐└┘─│▼▶●◉✕]/)
   })
+
+  it('draws a while false bypass line and places decision branch labels consistently after arrows', () => {
+    const code = `
+activityDiagram
+  start
+  switch (mode)
+  case ( a )
+    :Alpha;
+  case ( b )
+    :Beta;
+  case ( c )
+    :Gamma;
+  endswitch
+  while (more?) is (yes)
+    :Work;
+  endwhile (no)
+  end
+`
+    const uni = renderToText(code, { charset: 'unicode' })
+    expect(uni).toContain('▼ a')
+    expect(uni).toContain('▼ b')
+    expect(uni).toContain('▼ c')
+    expect(uni).not.toContain('a ──▼')
+    expect(uni).not.toContain('▼──b')
+    expect(uni).toMatch(/┌─+<  more\?  >◀─+┐/)
+    expect(uni).toMatch(/│\s+no\s+│/)
+    expect(uni).toMatch(/└─+┐/)
+  })
 })
