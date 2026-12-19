@@ -2,6 +2,99 @@ import { mat3 } from '@antv/matrix-util'
 
 export type Mark = Group | Rect | Circle | Ellipse | Text | Line | PolyLine | Polygon | Marker | Path | GSymbol
 
+export type TextCharset = 'unicode' | 'ascii'
+
+export type TextSemanticRole = 'border' | 'divider' | 'edge' | 'marker' | 'title' | 'label' | 'muted' | 'accent'
+
+export type TextColorMode = 'none' | 'ansi16' | 'ansi256' | 'truecolor'
+
+export interface TextRendererConfig {
+  charset: TextCharset
+  maxWidth?: number
+  colorMode?: TextColorMode
+}
+
+export type TextDiagramPoint = {
+  x: number
+  y: number
+}
+
+export type TextDiagramLayer = 'bg' | 'edge' | 'node' | 'overlay'
+
+export type TextDiagramStroke = 'solid' | 'dashed' | 'heavy' | 'double'
+
+export type TextBoxCornerStyle = 'sharp' | 'round' | 'sloped'
+
+export type TextEndpointMarker =
+  | 'none'
+  | 'arrow'
+  | 'open-arrow'
+  | 'triangle'
+  | 'diamond'
+  | 'open-diamond'
+  | 'cross'
+  | 'circle'
+  | 'er-one'
+  | 'er-zero-one'
+  | 'er-one-many'
+  | 'er-many'
+  | 'er-zero-many'
+
+export type TextDiagramBoxOp = {
+  type: 'box'
+  x: number
+  y: number
+  width: number
+  height: number
+  stroke?: TextDiagramStroke
+  cornerStyle?: TextBoxCornerStyle
+  opaque?: boolean
+  dividers?: number[]
+  layer?: TextDiagramLayer
+  role?: TextSemanticRole
+}
+
+export type TextDiagramTextOp = {
+  type: 'text'
+  x: number
+  y: number
+  text: string
+  align?: 'left' | 'center' | 'right'
+  layer?: TextDiagramLayer
+  role?: TextSemanticRole
+}
+
+export type TextDiagramLineOp = {
+  type: 'line'
+  from: TextDiagramPoint
+  to: TextDiagramPoint
+  stroke?: TextDiagramStroke
+  startMarker?: TextEndpointMarker
+  endMarker?: TextEndpointMarker
+  layer?: TextDiagramLayer
+  role?: TextSemanticRole
+  junctionGroup?: string
+}
+
+export type TextDiagramFillOp = {
+  type: 'fill'
+  x: number
+  y: number
+  width: number
+  height: number
+  char: string
+  layer?: TextDiagramLayer
+  role?: TextSemanticRole
+}
+
+export type TextDiagramOp = TextDiagramBoxOp | TextDiagramTextOp | TextDiagramLineOp | TextDiagramFillOp
+
+export type TextDiagramPlan = {
+  width: number
+  height: number
+  ops: TextDiagramOp[]
+}
+
 export interface Figure {
   mark: Mark
   width: number
@@ -149,11 +242,15 @@ type ArcCommandType = 'A' | 'a'
 // C x1 y1, x2 y2, x y
 type CurveCommandType = 'C' | 'c'
 
+// Q x1 y1, x y
+type QuadCurveCommandType = 'Q' | 'q'
+
 export type PathCommand =
   | [BinaryCommandType, number, number]
   | [SingleCommandType]
   | [ArcCommandType, ...number[]]
   | [CurveCommandType, number, number, number, number, number, number]
+  | [QuadCurveCommandType, number, number, number, number]
 
 export type Bounds = {
   left: number

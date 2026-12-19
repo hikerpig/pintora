@@ -6,7 +6,7 @@ ADRs capture decisions that are non-obvious from the code and the surrounding co
 
 | # | Title | Status | Date |
 |---|-------|--------|------|
-| — | — | — | — |
+| 0001 | [Dual-Target Graphic and Text Compilation with Shared GraphScene](0001-dual-target-text-compilation.md) | Accepted | 2026-12-05 |
 
 ## Creating a new ADR
 

@@ -3,11 +3,11 @@
 //
 // Checks:
 //   1. Every .ai/skills/<name>/SKILL.md has frontmatter with name, description, triggers.
-//   2. Every Markdown link inside .ai/ and AGENTS.md files that uses a relative path
-//      resolves to an existing file.
-//   3. Every code citation of the form `path:line` mentioned inside `.ai/` points to an
-//      existing file (line numbers are not verified).
-//   4. ADR file numbers under .ai/docs/adr/ are unique.
+//   2. Every Markdown link inside .ai/, docs/ (excluding docs/archive/), and AGENTS.md files
+//      that uses a relative path resolves to an existing file.
+//   3. Every code citation of the form `path:line` mentioned inside `.ai/` and `docs/` points
+//      to an existing file (line numbers are not verified).
+//   4. ADR file numbers under docs/adr/ are unique.
 //
 // Exit code is 0 when no problems are found, 1 otherwise. Output is one finding per
 // line so it is easy to grep.
@@ -98,7 +98,7 @@ function checkLinks(file) {
 }
 
 function checkAdrNumbers() {
-  const dir = resolve(ROOT, '.ai/docs/adr')
+  const dir = resolve(ROOT, 'docs/adr')
   if (!existsSync(dir)) return
   const numbers = new Map()
   for (const name of readdirSync(dir)) {
@@ -115,8 +115,12 @@ for (const file of walk(resolve(ROOT, '.ai/skills'), p => p.endsWith('/SKILL.md'
   checkSkillFrontmatter(file)
 }
 
-// 2. Links inside .ai/
+// 2. Links inside .ai/ and living docs/ (excluding docs/archive/)
 for (const file of walk(resolve(ROOT, '.ai'), p => p.endsWith('.md'))) {
+  checkLinks(file)
+}
+const archivePrefix = resolve(ROOT, 'docs/archive') + '/'
+for (const file of walk(resolve(ROOT, 'docs'), p => p.endsWith('.md') && !p.startsWith(archivePrefix))) {
   checkLinks(file)
 }
 

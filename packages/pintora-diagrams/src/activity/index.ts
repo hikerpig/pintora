@@ -1,6 +1,7 @@
 import { IDiagram } from '@pintora/core'
 import { db, ActivityDiagramIR } from './db'
 import artist from './artist'
+import textArtist from './text-artist'
 import { parse } from './parser'
 import { ActivityConf } from './config'
 import { ParserWithPreprocessor } from '../util/preproccesor'
@@ -14,6 +15,7 @@ export const activityDiagram: IDiagram<ActivityDiagramIR, ActivityConf> = {
     parse,
   }),
   artist,
+  textArtist,
   configKey: 'activity',
   clear() {
     db.clear()

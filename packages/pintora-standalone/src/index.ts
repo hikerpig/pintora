@@ -14,11 +14,13 @@ import {
   themeRegistry,
   symbolRegistry,
   parseAndDraw,
+  parseAndDrawText,
+  renderToText,
   util,
 } from '@pintora/core'
 export * from '@pintora/core'
 import { DIAGRAMS } from '@pintora/diagrams'
-import { render, RenderOptions, BaseRenderer, rendererRegistry } from '@pintora/renderer'
+import { render, RenderOptions, BaseRenderer, mountAsciiText, rendererRegistry } from '@pintora/renderer'
 
 function initDiagrams() {
   Object.keys(DIAGRAMS).forEach(name => {
@@ -77,6 +79,8 @@ export type PintoraStandalone = {
   themeRegistry: typeof themeRegistry
   symbolRegistry: typeof symbolRegistry
   parseAndDraw: typeof parseAndDraw
+  parseAndDrawText: typeof parseAndDrawText
+  renderToText: typeof renderToText
   util: typeof util
 }
 
@@ -118,6 +122,30 @@ const pintoraStandalone: PintoraStandalone = {
       pintoraStandalone.setConfig(config)
     }
 
+    const effectiveRenderer = options.renderer || configApi.getConfig<PintoraConfig>().core?.defaultRenderer || 'svg'
+
+    if (effectiveRenderer === 'ascii') {
+      try {
+        const text = renderToText(code, {
+          onError: options.onError,
+          config,
+        })
+        const renderer = mountAsciiText(ctn, text)
+        if (options.onRender) {
+          options.onRender(renderer)
+        }
+      } catch (error) {
+        const onError = options.onError || console.warn
+        onError(error)
+      } finally {
+        if (config && backupConfig) {
+          configApi.replaceConfig(backupConfig)
+          configStack.pop()
+        }
+      }
+      return
+    }
+
     let drawResult: ReturnType<typeof parseAndDraw>
     try {
       const containerSize = {
@@ -144,6 +172,7 @@ const pintoraStandalone: PintoraStandalone = {
         const originOnRender = options.onRender
         render(graphicIR, {
           ...options,
+          renderer: effectiveRenderer as any,
           container: ctn,
           onRender(renderer) {
             diagramEventManager.wireCurrentEventsToRenderer(renderer, drawResult.diagramIR)
@@ -250,6 +279,8 @@ const pintoraStandalone: PintoraStandalone = {
   themeRegistry,
   symbolRegistry,
   parseAndDraw,
+  parseAndDrawText,
+  renderToText,
   util,
 }
 

@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom'
 // @ts-ignore - jsdom internal API
 import { implForWrapper } from 'jsdom/lib/generated/idl/utils'
 import { Canvas, CanvasPattern } from 'canvas'
-import { SVG_MIME_TYPE, DEFAUT_BGS } from './const'
+import { SVG_MIME_TYPE, TEXT_MIME_TYPE, DEFAUT_BGS } from './const'
 import type { CLIRenderOptions } from './type'
 
 export type { CLIRenderOptions } from './type'
@@ -111,6 +111,16 @@ function renderPrepare(opts: CLIRenderOptions) {
  */
 export function render(opts: CLIRenderOptions) {
   const mimeType = opts.mimeType || 'image/png'
+
+  if (mimeType === TEXT_MIME_TYPE) {
+    return Promise.resolve(
+      pintoraStandalone.renderToText(opts.code, {
+        charset: opts.charset,
+        maxWidth: opts.maxWidth,
+        config: opts.pintoraConfig,
+      }),
+    )
+  }
 
   const { pintorRender } = renderPrepare(opts)
 

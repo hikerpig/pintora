@@ -9,19 +9,24 @@
 
 ## Internal layout
 
-| Path | Responsibility |
-|------|----------------|
-| `src/sequence/` | Sequence diagram |
-| `src/er/` | Entity-relationship diagram |
-| `src/component/` | Component diagram |
-| `src/activity/` | Activity diagram |
-| `src/mindmap/` | Mind map |
-| `src/gantt/` | Gantt diagram |
-| `src/dot/` | DOT diagram |
-| `src/class/` | Class diagram |
-| `src/usecase/` | Use-case diagram |
-| `src/util/` | Cross-diagram helpers (layout, text, shape). |
-| `src/__tests__/` | Integration snapshot tests. |
+| Path             | Responsibility                               |
+| ---------------- | -------------------------------------------- |
+| `src/sequence/`  | Sequence diagram                             |
+| `src/er/`        | Entity-relationship diagram                  |
+| `src/component/` | Component diagram                            |
+| `src/activity/`  | Activity diagram                             |
+| `src/mindmap/`   | Mind map                                     |
+| `src/gantt/`     | Gantt diagram                                |
+| `src/dot/`       | DOT diagram                                  |
+| `src/class/`     | Class diagram                                |
+| `src/util/`      | Cross-diagram helpers (`graph-layout/` pure SVG layout & Manhattan router, `graph-scene/` text backend, text, shape). |
+| `src/__tests__/` | Integration snapshot tests.                  |
+
+## ASCII / Plain-Text Plans
+
+Each diagram registers a zero-DOM `textArtist` (`src/<type>/text-artist.ts`) emitting `TextDiagramPlan` v2 ops. Follow [`../../docs/guide/ascii-text-plan-authoring.md`](../../docs/guide/ascii-text-plan-authoring.md):
+- Graph-family diagrams (`class`, `er`, `component`, `dot`) compile through `src/util/graph-scene/` (`GraphScene` -> `compileGraphSceneToTextPlan`).
+- Use `stringCellWidth` from `@pintora/core` instead of duplicating width helpers.
 
 ## Conventions (the diagram triple)
 
@@ -30,7 +35,7 @@
 - `config.ts` — default config and `configKey`.
 - `index.ts` — calls `pintora.registerDiagram(name, { parser, artist, configKey })`.
 
-See [`.ai/docs/patterns/diagram-three-piece.md`](../../.ai/docs/patterns/diagram-three-piece.md) for the full pattern.
+See [`docs/patterns/diagram-three-piece.md`](../../docs/patterns/diagram-three-piece.md) for the full pattern.
 
 ## Depends on
 

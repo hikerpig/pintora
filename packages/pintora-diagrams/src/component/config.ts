@@ -6,6 +6,7 @@ export type ComponentConf = BaseFontConfig & {
   diagramPadding: number
 
   edgeType: EdgeType
+  orthoCornerRadius: number
   edgesep: number
   ranksep: number
 
@@ -37,6 +38,7 @@ export const defaultConfig: ComponentConf = {
   diagramPadding: 15,
 
   edgeType: 'polyline',
+  orthoCornerRadius: 6,
   edgesep: 20,
   ranksep: 40, // at least twice of bold fontsize + linewidth
 
