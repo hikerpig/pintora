@@ -29,7 +29,7 @@ triggers: "new spec, execution spec, change delivery, promote design, archive sp
 - Run verification per phase:
   - `pnpm compile`
   - `pnpm test` (including zero-DOM `@jest-environment node` tests where applicable)
-  - `pnpm --filter @pintora/harness test` (when rendering/parity is affected)
+  - `pnpm diagram:check:test` and `pnpm diagram:check` (when layout/routing/rendering/parity is affected)
   - `pnpm ai:lint`
 - Review snapshot diffs manually before committing; never run `--updateSnapshot` blindly.
 

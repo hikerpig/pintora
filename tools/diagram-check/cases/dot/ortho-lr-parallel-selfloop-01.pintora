@@ -1,0 +1,11 @@
+dotDiagram
+  @param layoutDirection LR
+  @param edgeType ortho
+  @param orthoCornerRadius 0
+  digraph G {
+    A -> A [label="retry"];
+    A -> B [label="send"];
+    B -> A [label="ack"];
+    A -> B [label="sync", style=dashed];
+    B -> C [label="store"];
+  }

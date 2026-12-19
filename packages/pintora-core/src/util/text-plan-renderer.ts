@@ -289,7 +289,7 @@ function drawBox(canvas: TextCanvas, op: TextDiagramBoxOp): void {
 }
 
 /**
- * Single-source marker glyph lookup shared by TextPlanRenderer and @pintora/harness.
+ * Single-source marker glyph lookup shared by TextPlanRenderer and @pintora/diagram-check.
  */
 export function resolveTextMarkerSpec(
   marker: Exclude<TextEndpointMarker, 'none'>,

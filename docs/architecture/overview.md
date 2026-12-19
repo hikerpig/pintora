@@ -29,7 +29,7 @@ SVG / Canvas / PNG
 - `@pintora/standalone` — aggregates core, diagrams, and renderer; routes `renderTo({ renderer: 'ascii' })` directly through `renderToText`.
 - `@pintora/cli` — Node command-line wrapper supporting PNG, JPEG, SVG, and zero-DOM `.txt` (`--charset unicode|ascii`).
 - `@pintora/target-wintercg` — WinterCG-compatible build target.
-- `@pintora/harness`, `development-kit`, and `test-shared` — inspection/parity harness and internal tooling.
+- `@pintora/diagram-check` (`tools/diagram-check`), `development-kit`, and `test-shared` — internal diagram inspection/parity tool and tooling.
 
 ## Key Extension Points
 

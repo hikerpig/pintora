@@ -1,0 +1,9 @@
+classDiagram
+  class Alpha
+  class Beta
+  class Gamma
+  class Delta
+  Alpha --> Gamma
+  Beta --> Delta
+  Alpha --> Delta
+  Beta --> Gamma

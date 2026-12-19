@@ -1,0 +1,10 @@
+gantt
+  title Release Plan
+  dateFormat YYYY-MM-DD
+  axisFormat MM-DD
+  markDate 2022-02-20
+  section Design
+  "Spec" : done, t1, 2022-02-17, 2d
+  section Build
+  "Implement" : t2, 2022-02-19, 2d
+  "Ship" : milestone, m1, 2022-02-21, 0d

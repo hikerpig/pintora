@@ -32,9 +32,9 @@ Create optional subdirectories only when they have real content, and register th
 
 ## Living Designs
 
-- [Pure-Data Graph Layout Contract & SVG Manhattan Orthogonal Routing](design/graph-layout-and-manhattan-routing.md): `Mark`-free `GraphLayoutSolver` + `layoutSolverRegistry`, continuous Hanan-grid A* + 1D interval track-nudging `ManhattanRouter`, rounded `getPointsOrthoPath` (`orthoCornerRadius`), 4/4 graph SVG migration (`er`, `class` + SVG `namespace` frames, `component`, `dot`), and `@pintora/harness` SVG orthogonal rules.
-- [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md) · [ADR-0001](adr/0001-dual-target-text-compilation.md) · [Authoring Guide](guide/ascii-text-plan-authoring.md): Decoupled zero-DOM Graphic and Text compilation pipelines, `TextDiagramPlan` v2, `GraphScene -> TextGraphBackend` 6-stage pipeline, `SequenceSemanticModel` pure grid solver, 8/8 diagram coverage, CLI `.txt`, and `@pintora/harness` label parity.
-- [Pintora Harness Design](design/pintora-harness.md): 3-tier visual & zero-DOM Plan v2 inspection harness (`check-text`, `run-case --target both`, SVG Manhattan orthogonal rules, pinpoint `(x, y)` display-column crops, boundary-aware label parity, and serverless `side-by-side-pack`).
+- [Pure-Data Graph Layout Contract & SVG Manhattan Orthogonal Routing](design/graph-layout-and-manhattan-routing.md): `Mark`-free `GraphLayoutSolver` + `layoutSolverRegistry`, continuous Hanan-grid A* + 1D interval track-nudging `ManhattanRouter`, rounded `getPointsOrthoPath` (`orthoCornerRadius`), 4/4 graph SVG migration (`er`, `class` + SVG `namespace` frames, `component`, `dot`), and `@pintora/diagram-check` SVG orthogonal rules.
+- [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md) · [ADR-0001](adr/0001-dual-target-text-compilation.md) · [Authoring Guide](guide/ascii-text-plan-authoring.md): Decoupled zero-DOM Graphic and Text compilation pipelines, `TextDiagramPlan` v2, `GraphScene -> TextGraphBackend` 6-stage pipeline, `SequenceSemanticModel` pure grid solver, 8/8 diagram coverage, CLI `.txt`, and `@pintora/diagram-check` label parity.
+- [Diagram Check Tool Design](design/diagram-check.md): Internal `tools/diagram-check` (`@pintora/diagram-check`) tool with 3 commands (`check`, `compare`, `capture`), zero-DOM Plan v2 invariants, SVG Manhattan orthogonal rules, pinpoint `(x, y)` display-column crops, boundary-aware label parity, and side-by-side HTML comparison packs.
 
 `design/` files are named and maintained by topic without dates or sequence numbers; related topics cross-reference each other via links.
 
@@ -75,6 +75,6 @@ The following documents are preserved for historical context only and do not des
 - [2026-02-13 Early ASCII Renderer Exploration](archive/2026-02-13-ascii-renderer.md) (superseded by [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md))
 - [2026-04-19 Sequence ASCII Renderer Design (Pixel Snapshot)](archive/2026-04-19-sequence-ascii-renderer-design.md) (superseded by [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md))
 - [2026-05-10 TextDiagramPlan v1 Boundary Design](archive/2026-05-10-ascii-text-plan-boundary-design.md) (superseded by [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md))
-- [2026-05-10 ASCII Harness Metrics Design](archive/2026-05-10-ascii-harness-metrics.md) (partially evolved into `@pintora/harness` v2 and `label-parity`)
+- [2026-05-10 ASCII Harness Metrics Design](archive/2026-05-10-ascii-harness-metrics.md) (superseded by [Diagram Check Tool Design](design/diagram-check.md))
 - [2026-05-23 Class ASCII Render & Shared Layout Design](archive/2026-05-23-class-diagram-ascii-render-design.md) · [Shared Layout](archive/2026-05-23-class-diagram-shared-layout-design.md) (superseded by `GraphScene -> TextGraphBackend`)
 - [2026-05-23 DOT ASCII Renderer Design](archive/2026-05-23-dot-diagram-ascii-renderer-design.md) (superseded by [Dual-Target Text Rendering Architecture & Pipeline](design/text-rendering.md))

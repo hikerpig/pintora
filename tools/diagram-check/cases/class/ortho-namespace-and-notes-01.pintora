@@ -1,0 +1,22 @@
+classDiagram
+  @param edgeType ortho
+  title: Class Manhattan Namespace & Note Routing
+
+  class Billing.Invoice {
+    +string invoiceId
+    +approve()
+  }
+
+  class Billing.LineItem {
+    +int quantity
+  }
+
+  class Auth.Account {
+    +string accountId
+  }
+
+  Auth.Account "1" --> "many" Billing.Invoice : owns
+  Billing.Invoice *-- Billing.LineItem : contains
+  Auth.Account ..> Billing.LineItem : audits
+
+  @note right of Billing.Invoice : Immutable ledger record

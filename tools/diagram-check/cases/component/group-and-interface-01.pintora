@@ -1,0 +1,12 @@
+componentDiagram
+  title: Service Topology
+  package "Backend" {
+    [Gateway]
+    package "Core" {
+      [API]
+      () HTTP
+    }
+  }
+  [Client] --> HTTP : requests
+  HTTP --> [Gateway] : routes
+  [Gateway] --> [API] : calls

@@ -1,0 +1,17 @@
+classDiagram
+  @param edgeType ortho
+  title: Class Orthogonal Self-Loop & Parallel Edges
+
+  class Node {
+    +string id
+    +parent()
+  }
+
+  class Worker {
+    +run()
+  }
+
+  Node --> Node : next
+  Node --> Worker : assigns
+  Worker --> Node : reports
+  Node ..> Worker : watches

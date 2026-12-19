@@ -4,13 +4,13 @@ Status: Architectural Research & Roadmap Reference (non-normative; active contra
 
 Date: 2026-12-06
 
-Related: [Dual-Target Text Rendering](../design/text-rendering.md) · [ADR-0001](../adr/0001-dual-target-text-compilation.md) · [Pintora Harness Design](../design/pintora-harness.md)
+Related: [Dual-Target Text Rendering](../design/text-rendering.md) · [ADR-0001](../adr/0001-dual-target-text-compilation.md) · [Diagram Check Tool](../design/diagram-check.md)
 
 ---
 
 ## 1. Executive Summary
 
-1. **ASCII / Text Pipeline Position**: Pintora's decoupled `TextArtist -> TextDiagramPlan v2 -> TextCanvas` architecture outperforms both **Mermaid v13** (`v13-beta`) and **`beautiful-mermaid`** (`v1.x`) on discrete integer-grid geometry invariants, multi-paradigm domain modeling (`GraphScene`, `SequenceSemanticModel`, compositional `activity` block trees), CJK wide-grapheme safety, and automated SVG-vs-Text parity verification (`@pintora/harness`).
+1. **ASCII / Text Pipeline Position**: Pintora's decoupled `TextArtist -> TextDiagramPlan v2 -> TextCanvas` architecture outperforms both **Mermaid v13** (`v13-beta`) and **`beautiful-mermaid`** (`v1.x`) on discrete integer-grid geometry invariants, multi-paradigm domain modeling (`GraphScene`, `SequenceSemanticModel`, compositional `activity` block trees), CJK wide-grapheme safety, and automated SVG-vs-Text parity verification (`@pintora/diagram-check`).
 2. **Current Text Gaps**: Pintora's text output still lacks parallel edge track separation (causing unrelated collinear edges to merge into false `┬`/`┴` junctions), X-axis empty-slice compaction for `LR`/`RL` graphs, terminal semantic coloring (ANSI 16/256/Truecolor), `heavy`/`double` line weights, and grapheme-aware soft text wrapping.
 3. **Overall Graph Abstraction & Manhattan Layout Direction**:
    - Pintora's Graphic (SVG) side remains asymmetric against the Text side: legacy SVG `artist.ts` implementations mutate `Mark` trees via `DagreWrapper` `onLayout` callbacks, split labeled edges manually via dummy nodes, and rely on Canvas text metrics plus `@antv/g-svg`.
@@ -41,7 +41,7 @@ Related: [Dual-Target Text Rendering](../design/text-rendering.md) · [ADR-0001]
 2. **Multi-Paradigm Fidelity & Compact Declarative Lowering**:
    Structured PlantUML-style control flow in `activity` (`while`/`repeat`/`switch`/`fork`) stays a clean block tree (`packages/pintora-diagrams/src/activity/text-artist.ts:29`) rather than being flattened into spaghetti DAG back-edges. Meanwhile, `class`, `er`, `component`, and `dot` share one `TextGraphBackend` (~80–200 LOC per diagram) rather than maintaining separate per-diagram ASCII routers or sequential A* searches whose paths depend on edge ordering.
 3. **Inspectable Intermediate Plan (`TextDiagramPlan` v2) & CJK Safety**:
-   Because diagrams emit typed geometric ops (`box`, `line`, `fill`, `text`) rather than raw glyphs, `@pintora/harness` validates structural invariants before rasterization and checks model-driven label parity across SVG, Unicode, and 7-bit ASCII (`label-parity.ts`, staged on `wip/harness-v2`). `TextCanvas` (`packages/pintora-core/src/util/text-canvas.ts:93`) prevents East Asian Wide / Emoji half-cell corruption.
+   Because diagrams emit typed geometric ops (`box`, `line`, `fill`, `text`) rather than raw glyphs, `@pintora/diagram-check` validates structural invariants before rasterization and checks model-driven label parity across SVG, Unicode, and 7-bit ASCII (`tools/diagram-check/src/inspection/label-parity.ts`). `TextCanvas` (`packages/pintora-core/src/util/text-canvas.ts:93`) prevents East Asian Wide / Emoji half-cell corruption.
 
 ### 2.3 Where Pintora Trails
 
@@ -106,6 +106,6 @@ Inspecting `@pintora/dagre`'s `assignNodeIntersects` pass alongside Pintora's SV
 
 | Stage | Initiative | Scope & Deliverables | Status |
 | :--- | :--- | :--- | :--- |
-| **Stage 1** | **ASCII / Text Renderer Expressiveness & Routing** | Parallel track separation & explicit fan-out/fan-in bundling, crossing bridge/disambiguation, X+Y bidirectional gap compaction, `heavy`/`double` strokes + nested `sequence` activation bars, grapheme soft-wrapping, optional ANSI/CSS semantic roles, and `@pintora/harness` topology invariants | **Completed (2026-12-07)** — see [`docs/design/text-rendering.md`](../design/text-rendering.md) |
-| **Stage 2** | **Pure-Data Graph Layout Contract & SVG `ManhattanRouter`** | Pure `GraphLayoutInput -> GraphLayoutOutput` + `layoutSolverRegistry`, continuous Hanan-grid + 1D track-nudging `ManhattanRouter`, rounded `getPointsOrthoPath` fillets, 4/4 graph SVG migration (`er`, `class` + `namespace` parity, `component`, `dot`), and `@pintora/harness` SVG ortho rules | **Completed (2026-12-14)** — see [`docs/design/graph-layout-and-manhattan-routing.md`](../design/graph-layout-and-manhattan-routing.md) |
+| **Stage 1** | **ASCII / Text Renderer Expressiveness & Routing** | Parallel track separation & explicit fan-out/fan-in bundling, crossing bridge/disambiguation, X+Y bidirectional gap compaction, `heavy`/`double` strokes + nested `sequence` activation bars, grapheme soft-wrapping, optional ANSI/CSS semantic roles, and `@pintora/diagram-check` topology invariants | **Completed (2026-12-07)** — see [`docs/design/text-rendering.md`](../design/text-rendering.md) |
+| **Stage 2** | **Pure-Data Graph Layout Contract & SVG `ManhattanRouter`** | Pure `GraphLayoutInput -> GraphLayoutOutput` + `layoutSolverRegistry`, continuous Hanan-grid + 1D track-nudging `ManhattanRouter`, rounded `getPointsOrthoPath` fillets, 4/4 graph SVG migration (`er`, `class` + `namespace` parity, `component`, `dot`), and `@pintora/diagram-check` SVG ortho rules | **Completed (2026-12-14)** — see [`docs/design/graph-layout-and-manhattan-routing.md`](../design/graph-layout-and-manhattan-routing.md) |
 | **Stage 3** | **Pluggable `@pintora/layout-elk` & Subpath Splits** | Optional `elkjs` package (`@pintora/layout-elk`) and lazy per-diagram / per-target subpath exports (zero-DOM JS font heuristics intentionally skipped due to proportional font shaping/kerning fidelity trade-offs) | Planned |

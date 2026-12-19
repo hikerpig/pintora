@@ -25,7 +25,7 @@ export default [
     },
   },
   {
-    files: ['packages/pintora-harness/**/*.{ts,js}'],
+    files: ['tools/diagram-check/**/*.{ts,js}'],
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
     },
