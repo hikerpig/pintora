@@ -53,6 +53,9 @@ import {
   Switch,
   While,
 } from './db'
+import { layoutActivitySwimlanes } from './swimlane-layout'
+type SwimlaneLayoutMetrics = import('./swimlane-layout').SwimlaneLayoutMetrics
+type SwimlaneNode = import('./swimlane-layout').SwimlaneNode
 
 let model: ArtistModel
 let activityDraw: ActivityDraw
@@ -76,6 +79,10 @@ const erArtist: IDiagramArtist<ActivityDiagramIR, ActivityConf> = {
     model = new ArtistModel(ir, conf)
     const fontConfig = getFontConfig(conf)
     // console.log('ir', JSON.stringify(ir, null, 2))
+
+    if (ir.swimlanes && ir.swimlanes.length > 0) {
+      return drawSwimlaneActivity(ir, conf, fontConfig, opts)
+    }
 
     const rootMark: Group = makeEmptyGroup()
 
@@ -1451,6 +1458,339 @@ function drawEdges(parent: Group, g: LayoutGraph) {
   })
   parent.children.push(edgeGroup)
   return { bounds }
+}
+
+function drawSwimlaneActivity(
+  ir: ActivityDiagramIR,
+  conf: EnhancedConf<ActivityConf>,
+  fontConfig: IFont,
+  opts?: { containerSize?: { width: number; height?: number } },
+): GraphicsIR {
+  const headerFont: IFont = { ...fontConfig, fontWeight: 'bold' }
+  const metrics: SwimlaneLayoutMetrics = {
+    measureNode(kind, label) {
+      if (kind === 'action' || kind === 'decision') {
+        const { rectWidth, rectHeight } = getActionRectSize(label)
+        return {
+          width: kind === 'decision' ? rectWidth + Math.ceil(conf.fontSize * 0.8) : rectWidth,
+          height: rectHeight,
+        }
+      }
+      if (kind === 'merge') {
+        return { width: 20, height: 20 }
+      }
+      if (kind === 'keyword') {
+        return { width: 20, height: 20 }
+      }
+      if (kind === 'fork-start' || kind === 'fork-end') {
+        return { width: 100, height: 4 }
+      }
+      return { width: 40, height: 20 }
+    },
+    measureHeader(name) {
+      const dims = calculateTextDimensions(name, headerFont)
+      return { width: dims.width, height: dims.height + 16 }
+    },
+    headerHeight: Math.max(32, conf.fontSize + 18),
+    lanePadX: 24,
+    subColGap: 28,
+    rowGap: Math.max(28, conf.edgesep),
+    channelTrackStep: 12,
+    minLaneWidth: conf.swimlaneMinWidth || 160,
+    laneWidthMode: conf.swimlaneWidth || 'auto',
+    forkBarPad: 24,
+    outerChannelOffset: 36,
+    topPadding: 0,
+    bottomPadding: 24,
+  }
+
+  const layout = layoutActivitySwimlanes(ir, metrics)
+  const rootMark: Group = makeEmptyGroup()
+  const laneGroup = makeMark('group', {}, { children: [], class: 'activity__swimlanes' })
+  const edgeGroup = makeMark('group', {}, { children: [], class: 'activity__swimlane-edges' })
+  const nodeGroup = makeMark('group', {}, { children: [], class: 'activity__swimlane-nodes' })
+  const noteGroup = makeMark('group', {}, { children: [], class: 'activity__swimlane-notes' })
+
+  const bodyBottom = layout.height
+
+  // 1. Draw swimlane backgrounds, headers, and borders
+  layout.columns.forEach(col => {
+    const colGroup = makeMark('group', {}, { children: [], class: 'activity__swimlane' })
+    const bgRect = makeMark(
+      'rect',
+      {
+        x: col.x,
+        y: layout.headerTop,
+        width: col.width,
+        height: bodyBottom - layout.headerTop,
+        fill: conf.swimlaneBackground,
+        stroke: conf.swimlaneBorderColor,
+        lineWidth: 1,
+      },
+      { class: 'activity__swimlane-bg' },
+    )
+    const headerRect = makeMark(
+      'rect',
+      {
+        x: col.x,
+        y: layout.headerTop,
+        width: col.width,
+        height: col.headerHeight,
+        fill: col.lane.color || conf.swimlaneHeaderBackground,
+        stroke: conf.swimlaneBorderColor,
+        lineWidth: 1,
+      },
+      { class: 'activity__swimlane-header' },
+    )
+    const headerDims = calculateTextDimensions(col.lane.name, headerFont)
+    const headerText = makeMark(
+      'text',
+      {
+        text: col.lane.name,
+        x: col.x + col.width / 2,
+        y: layout.headerTop + col.headerHeight / 2,
+        width: headerDims.width,
+        height: headerDims.height,
+        fill: conf.swimlaneTitleColor,
+        ...headerFont,
+        textAlign: 'center',
+        textBaseline: 'middle',
+      },
+      { class: 'activity__swimlane-title' },
+    )
+    colGroup.children.push(bgRect, headerRect, headerText)
+    laneGroup.children.push(colGroup)
+  })
+
+  // 2. Draw orthogonal edges
+  const bounds = makeBounds()
+  bounds.left = 0
+  bounds.top = 0
+  bounds.right = layout.width
+  bounds.bottom = layout.height
+
+  layout.edges.forEach(edge => {
+    if (!edge.points.length) return
+    updateBoundsByPoints(bounds, edge.points)
+    const shouldUseCurvePath = conf.edgeType === 'curved'
+    const path = shouldUseCurvePath ? getPointsCurvePath(edge.points) : getPointsLinearPath(edge.points)
+    const linePath = makeMark(
+      'path',
+      {
+        path,
+        stroke: conf.edgeColor,
+        lineJoin: 'round',
+      },
+      { class: 'activity__edge' },
+    )
+    const lastPt = edge.points[edge.points.length - 1]
+    const prevPt = edge.points[edge.points.length - 2] || lastPt
+    const arrowRad = calcDirection(prevPt, lastPt)
+    const arrowMark = drawArrowTo(lastPt, 8, arrowRad, { color: conf.edgeColor })
+    edgeGroup.children.push(linePath, arrowMark)
+
+    if (edge.label && edge.labelPoint) {
+      const labelDims = calcTextDims(edge.label, fontConfig)
+      const labelBgMark = makeLabelBg(
+        labelDims,
+        edge.labelPoint,
+        { fill: conf.labelBackground },
+        conf.themeConfig.themeVariables,
+      )
+      const labelMark = makeMark(
+        'text',
+        {
+          text: edge.label,
+          id: `${edge.fromId}-${edge.toId}`,
+          textAlign: 'center',
+          textBaseline: 'middle',
+          x: edge.labelPoint.x,
+          y: edge.labelPoint.y,
+          fill: conf.labelTextColor,
+          ...fontConfig,
+        },
+        { class: 'activity__edge-label' },
+      )
+      tryExpandBounds(bounds, calcBound([labelBgMark]))
+      edgeGroup.children.push(labelBgMark, labelMark)
+    }
+  })
+
+  // 3. Draw nodes
+  const drawSwimlaneNode = (node: SwimlaneNode) => {
+    switch (node.kind) {
+      case 'action': {
+        const group = makeEmptyGroup()
+        const { rectMark, textMark } = drawActionMarks({ message: node.label, conf })
+        rectMark.attrs.width = node.width
+        rectMark.attrs.height = node.height
+        textMark.attrs.x = node.width / 2
+        textMark.attrs.y = node.height / 2
+        group.children.push(rectMark, textMark)
+        positionGroupContents(group, {
+          x: node.x - node.width / 2,
+          y: node.y - node.height / 2,
+          width: node.width,
+          height: node.height,
+        })
+        nodeGroup.children.push(group)
+        break
+      }
+      case 'decision': {
+        const group = makeEmptyGroup()
+        const side = Math.ceil(conf.fontSize * 0.8)
+        const w = node.width
+        const h = node.height
+        const decisionBg = makeMark(
+          'path',
+          {
+            fill: conf.actionBackground,
+            stroke: conf.actionBorderColor,
+            path: [
+              ['m', 0, h / 2],
+              ['l', side, h / 2],
+              ['l', w - side * 2, 0],
+              ['l', side, -h / 2],
+              ['l', -side, -h / 2],
+              ['l', -w + side * 2, 0],
+              ['Z'],
+            ],
+          },
+          { class: 'activity__decision-bg' },
+        )
+        const textDims = calcTextDims(node.label)
+        const textMark = makeTextMark(conf, node.label, textDims, {
+          x: w / 2,
+          y: h / 2,
+          ...fontConfig,
+          textBaseline: 'middle',
+          textAlign: 'center',
+        })
+        group.children.push(decisionBg, textMark)
+        positionGroupContents(group, {
+          x: node.x - w / 2,
+          y: node.y - h / 2,
+          width: w,
+          height: h,
+        })
+        nodeGroup.children.push(group)
+        break
+      }
+      case 'merge': {
+        const s = 10
+        const diamondMark = makeMark(
+          'path',
+          {
+            width: s * 2,
+            height: s * 2,
+            path: [['m', node.x - s, node.y], ['l', s, s], ['l', s, -s], ['l', -s, -s], ['Z']],
+            fill: conf.actionBackground,
+            stroke: conf.actionBorderColor,
+          },
+          { class: 'activity__condition-end' },
+        )
+        nodeGroup.children.push(diamondMark)
+        break
+      }
+      case 'keyword': {
+        const r = 10
+        const group = makeEmptyGroup()
+        group.class = 'activity__keyword'
+        const kw = node.keywordLabel || node.label
+        if (kw === 'start') {
+          group.children.push(makeCircle({ r, fill: conf.keywordBackground }))
+        } else if (kw === 'stop' || kw === 'end') {
+          group.children.push(
+            makeCircle({ r, stroke: conf.keywordBackground }),
+            makeCircle({ r: r * 0.6, fill: conf.keywordBackground }),
+          )
+        } else {
+          group.children.push(makeCircle({ r, stroke: conf.keywordBackground, fill: conf.labelBackground }))
+        }
+        positionGroupContents(group, { x: node.x, y: node.y, width: r * 2, height: r * 2 })
+        nodeGroup.children.push(group)
+        break
+      }
+      case 'fork-start':
+      case 'fork-end': {
+        const barLeft = node.barLeft ?? node.x - node.width / 2
+        const barWidth = (node.barRight ?? node.x + node.width / 2) - barLeft
+        const barMark = makeMark(
+          'rect',
+          {
+            x: barLeft,
+            y: node.y - node.height / 2,
+            width: barWidth,
+            height: node.height,
+            fill: conf.keywordBackground,
+            radius: 2,
+          },
+          { class: 'activity__fork-bar' },
+        )
+        nodeGroup.children.push(barMark)
+        break
+      }
+    }
+
+    // Draw notes attached to this node
+    node.notes.forEach((note, idx) => {
+      const noteTextDims = calcTextDims(note.text, { fontSize: conf.fontSize, fontFamily: conf.fontFamily })
+      const noteW = noteTextDims.width + 2 * conf.noteMargin
+      const noteH = noteTextDims.height + 2 * conf.noteMargin
+      const noteX =
+        note.placement === 'left'
+          ? node.x - node.width / 2 - noteW - conf.noteMargin
+          : node.x + node.width / 2 + conf.noteMargin
+      const noteY = node.y - node.height / 2 + idx * (noteH + 6)
+      const rectAttrs = getBaseNote(conf.themeConfig.themeVariables)
+      safeAssign(rectAttrs, { x: noteX, y: noteY, width: noteW, height: noteH })
+      const noteRect: Rect = { type: 'rect', class: 'note__bg', attrs: rectAttrs }
+      const textMark: Text = {
+        type: 'text',
+        attrs: {
+          fill: conf.noteTextColor,
+          text: note.text,
+          textBaseline: 'middle',
+          x: noteX + conf.noteMargin,
+          y: noteY + noteH / 2,
+          width: noteW,
+          fontSize: conf.fontSize,
+          fontFamily: conf.fontFamily,
+        },
+      }
+      const gNote = makeMark('group', { x: 0, y: 0 }, { children: [noteRect, textMark], class: 'activity__note' })
+      noteGroup.children.push(gNote)
+      tryExpandBounds(bounds, calcBound([noteRect]))
+    })
+  }
+
+  layout.nodes.forEach(drawSwimlaneNode)
+
+  rootMark.children.push(laneGroup, edgeGroup, nodeGroup, noteGroup)
+
+  const titleMaker = new DiagramTitleMaker({
+    title: ir.title,
+    titleFont: fontConfig,
+    theme: conf.themeConfig.themeVariables,
+    className: 'activity__title',
+  })
+  const titleResult = titleMaker.appendTitleMark(rootMark)
+
+  const { width, height } = adjustRootMarkBounds({
+    rootMark,
+    gBounds: floorValues(bounds),
+    padX: conf.diagramPadding,
+    padY: conf.diagramPadding,
+    useMaxWidth: conf.useMaxWidth,
+    containerSize: opts?.containerSize,
+    ...titleResult,
+  })
+
+  return {
+    mark: rootMark,
+    width,
+    height,
+  }
 }
 
 export default erArtist

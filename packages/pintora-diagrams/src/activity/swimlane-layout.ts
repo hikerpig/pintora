@@ -1,0 +1,949 @@
+import type {
+  AGroup,
+  Action,
+  ActivityDiagramIR,
+  ArrowLabel,
+  Case,
+  Condition,
+  Fork,
+  ForkBranch,
+  Keyword,
+  Note,
+  Repeat,
+  Step,
+  Swimlane,
+  Switch,
+  While,
+} from './db'
+
+export type SwimlaneNodeKind = 'action' | 'decision' | 'merge' | 'keyword' | 'fork-start' | 'fork-end'
+
+export type SwimlanePoint = {
+  x: number
+  y: number
+}
+
+export type SwimlaneNode = {
+  id: string
+  kind: SwimlaneNodeKind
+  label: string
+  laneIndex: number
+  subCol: number
+  row: number
+  width: number
+  height: number
+  /** Center X after layout */
+  x: number
+  /** Center Y after layout */
+  y: number
+  /** For fork-start / fork-end bars */
+  barLeft?: number
+  barRight?: number
+  keywordLabel?: string
+  terminates?: boolean
+  notes: Note[]
+}
+
+export type SwimlaneEdgeKind = 'normal' | 'branch' | 'join' | 'back' | 'bypass' | 'fork'
+
+export type SwimlaneEdge = {
+  id: string
+  fromId: string
+  toId: string
+  label?: string
+  kind: SwimlaneEdgeKind
+  points: SwimlanePoint[]
+  labelPoint?: SwimlanePoint
+  /** For loop outer-channel routing */
+  outerChannel?: {
+    side: 'left' | 'right'
+    nodeIds: string[]
+  }
+}
+
+export type SwimlaneColumn = {
+  lane: Swimlane
+  index: number
+  x: number
+  width: number
+  headerHeight: number
+  subColCount: number
+  subColWidths: number[]
+  subColCenters: number[]
+}
+
+export type SwimlaneLayoutResult = {
+  columns: SwimlaneColumn[]
+  nodes: SwimlaneNode[]
+  nodeMap: Map<string, SwimlaneNode>
+  edges: SwimlaneEdge[]
+  width: number
+  height: number
+  headerTop: number
+  contentTop: number
+}
+
+export type SwimlaneLayoutMetrics = {
+  measureNode: (kind: SwimlaneNodeKind, label: string, keywordLabel?: string) => { width: number; height: number }
+  measureHeader: (name: string) => { width: number; height: number }
+  headerHeight: number
+  lanePadX: number
+  subColGap: number
+  rowGap: number
+  channelTrackStep: number
+  minLaneWidth: number
+  laneWidthMode: 'auto' | 'same'
+  forkBarPad: number
+  outerChannelOffset: number
+  topPadding: number
+  bottomPadding: number
+}
+
+type BuildResult = {
+  entryId?: string
+  exitIds: string[]
+  maxRow: number
+  terminates: boolean
+  visitedLanes: Map<number, number>
+  nodeIds: string[]
+}
+
+function mergeVisited(target: Map<number, number>, source: Map<number, number>) {
+  source.forEach((maxCol, laneIdx) => {
+    const prev = target.get(laneIdx)
+    if (prev === undefined || maxCol > prev) {
+      target.set(laneIdx, maxCol)
+    }
+  })
+}
+
+function isTerminatingKeyword(keyword: Keyword) {
+  return ['end', 'stop', 'kill', 'detach'].includes(keyword.label)
+}
+
+function actionLabel(action: Action) {
+  return action.message || action.actionType || action.id
+}
+
+function snap(val: number, metrics: SwimlaneLayoutMetrics) {
+  return metrics.channelTrackStep === 1 ? Math.round(val) : val
+}
+
+function dedupeOrthoPoints(pts: SwimlanePoint[]): SwimlanePoint[] {
+  if (pts.length <= 2) return pts
+  const deduped: SwimlanePoint[] = [pts[0]]
+  for (let i = 1; i < pts.length; i++) {
+    const prev = deduped[deduped.length - 1]
+    const cur = pts[i]
+    if (prev.x === cur.x && prev.y === cur.y) continue
+    deduped.push(cur)
+  }
+  const simplified: SwimlanePoint[] = [deduped[0]]
+  for (let i = 1; i < deduped.length - 1; i++) {
+    const a = simplified[simplified.length - 1]
+    const b = deduped[i]
+    const c = deduped[i + 1]
+    const sameX = a.x === b.x && b.x === c.x
+    const sameY = a.y === b.y && b.y === c.y
+    if (sameX || sameY) continue
+    simplified.push(b)
+  }
+  simplified.push(deduped[deduped.length - 1])
+  return simplified
+}
+
+export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: SwimlaneLayoutMetrics): SwimlaneLayoutResult {
+  const lanes = ir.swimlanes
+  const laneIndexById = new Map<string, number>()
+  lanes.forEach((lane, idx) => laneIndexById.set(lane.id, idx))
+
+  const notesByTarget = new Map<string, Note[]>()
+  ir.notes.forEach(note => {
+    if (!note.target) return
+    const list = notesByTarget.get(note.target) || []
+    list.push(note)
+    notesByTarget.set(note.target, list)
+  })
+
+  const arrowLabelByTarget = new Map<string, ArrowLabel>()
+  ir.arrowLabels.forEach(label => {
+    if (label.target) arrowLabelByTarget.set(label.target, label)
+  })
+
+  const nodes: SwimlaneNode[] = []
+  const nodeMap = new Map<string, SwimlaneNode>()
+  const edges: SwimlaneEdge[] = []
+  let edgeCounter = 0
+
+  const resolveLaneIndex = (laneId?: string) => {
+    if (laneId && laneIndexById.has(laneId)) return laneIndexById.get(laneId)!
+    return 0
+  }
+
+  const addNode = (opts: {
+    id: string
+    kind: SwimlaneNodeKind
+    label: string
+    laneIndex: number
+    subCol: number
+    row: number
+    keywordLabel?: string
+    terminates?: boolean
+    notes?: Note[]
+  }): SwimlaneNode => {
+    const size = metrics.measureNode(opts.kind, opts.label, opts.keywordLabel)
+    const node: SwimlaneNode = {
+      id: opts.id,
+      kind: opts.kind,
+      label: opts.label,
+      laneIndex: opts.laneIndex,
+      subCol: opts.subCol,
+      row: opts.row,
+      width: size.width,
+      height: size.height,
+      x: 0,
+      y: 0,
+      keywordLabel: opts.keywordLabel,
+      terminates: opts.terminates,
+      notes: opts.notes || notesByTarget.get(opts.id) || [],
+    }
+    nodes.push(node)
+    nodeMap.set(node.id, node)
+    return node
+  }
+
+  const addEdge = (
+    fromId: string,
+    toId: string,
+    kind: SwimlaneEdgeKind,
+    label?: string,
+    outerChannel?: SwimlaneEdge['outerChannel'],
+  ) => {
+    edges.push({
+      id: `edge-${edgeCounter++}`,
+      fromId,
+      toId,
+      kind,
+      ...(label ? { label } : {}),
+      points: [],
+      ...(outerChannel ? { outerChannel } : {}),
+    })
+  }
+
+  const getSubCol = (laneOffsets: Map<number, number>, laneIdx: number) => laneOffsets.get(laneIdx) || 0
+
+  const recordLaneVisit = (visited: Map<number, number>, laneIdx: number, subCol: number) => {
+    const prev = visited.get(laneIdx)
+    if (prev === undefined || subCol > prev) {
+      visited.set(laneIdx, subCol)
+    }
+  }
+
+  const buildSequence = (steps: Step[], startRow: number, laneOffsets: Map<number, number>): BuildResult => {
+    let row = startRow
+    let entryId: string | undefined
+    let prevExitIds: string[] = []
+    let prevLabel = ''
+    let prevTerminates = false
+    let maxRow = startRow - 1
+    const visited = new Map<number, number>()
+    const nodeIds: string[] = []
+
+    steps.forEach(step => {
+      const stepRes = buildStep(step, row, laneOffsets)
+      if (!stepRes.entryId) return
+      if (!entryId) entryId = stepRes.entryId
+
+      if (prevExitIds.length && !prevTerminates) {
+        prevExitIds.forEach(exId => {
+          addEdge(exId, stepRes.entryId!, 'normal', prevLabel)
+        })
+      }
+
+      const stepId = (step.value as { id?: string }).id
+      const arrowLabel = stepId ? arrowLabelByTarget.get(stepId) : undefined
+      prevLabel = arrowLabel?.text || ''
+      prevExitIds = stepRes.exitIds
+      prevTerminates = stepRes.terminates
+      maxRow = Math.max(maxRow, stepRes.maxRow)
+      row = stepRes.maxRow + 1
+      mergeVisited(visited, stepRes.visitedLanes)
+      nodeIds.push(...stepRes.nodeIds)
+    })
+
+    return {
+      entryId,
+      exitIds: prevTerminates ? [] : prevExitIds,
+      maxRow: Math.max(startRow, maxRow),
+      terminates: prevTerminates,
+      visitedLanes: visited,
+      nodeIds,
+    }
+  }
+
+  const buildParallelBranches = (
+    branches: Array<{ label: string; children: Step[]; branchLaneId?: string }>,
+    branchStartRow: number,
+    parentOffsets: Map<number, number>,
+  ) => {
+    const currentOffsets = new Map(parentOffsets)
+    const visited = new Map<number, number>()
+    const branchResults: Array<{ label: string; res: BuildResult }> = []
+    let maxBranchRow = branchStartRow - 1
+    const allNodeIds: string[] = []
+
+    branches.forEach(branch => {
+      const res = buildSequence(branch.children, branchStartRow, currentOffsets)
+      branchResults.push({ label: branch.label, res })
+      maxBranchRow = Math.max(maxBranchRow, res.maxRow)
+      mergeVisited(visited, res.visitedLanes)
+      allNodeIds.push(...res.nodeIds)
+
+      // Advance subCol offset for every lane visited by this branch so sibling
+      // branches sharing the same lane sit side-by-side without overlapping.
+      res.visitedLanes.forEach((maxSubColUsed, laneIdx) => {
+        currentOffsets.set(laneIdx, maxSubColUsed + 1)
+      })
+    })
+
+    return {
+      branchResults,
+      maxBranchRow,
+      visited,
+      allNodeIds,
+    }
+  }
+
+  const buildStep = (step: Step, row: number, laneOffsets: Map<number, number>): BuildResult => {
+    const laneIdx = resolveLaneIndex(step.laneId)
+    const subCol = getSubCol(laneOffsets, laneIdx)
+    const visited = new Map<number, number>()
+    const nodeIds: string[] = []
+
+    switch (step.type) {
+      case 'action': {
+        const action = step.value as Action
+        const node = addNode({
+          id: action.id,
+          kind: 'action',
+          label: actionLabel(action),
+          laneIndex: laneIdx,
+          subCol,
+          row,
+        })
+        recordLaneVisit(visited, laneIdx, subCol)
+        return {
+          entryId: node.id,
+          exitIds: [node.id],
+          maxRow: row,
+          terminates: false,
+          visitedLanes: visited,
+          nodeIds: [node.id],
+        }
+      }
+      case 'keyword': {
+        const kw = step.value as Keyword
+        const terminates = isTerminatingKeyword(kw)
+        const node = addNode({
+          id: kw.id,
+          kind: 'keyword',
+          label: kw.label,
+          keywordLabel: kw.label,
+          laneIndex: laneIdx,
+          subCol,
+          row,
+          terminates,
+        })
+        recordLaneVisit(visited, laneIdx, subCol)
+        return {
+          entryId: node.id,
+          exitIds: terminates ? [] : [node.id],
+          maxRow: row,
+          terminates,
+          visitedLanes: visited,
+          nodeIds: [node.id],
+        }
+      }
+      case 'condition': {
+        const cond = step.value as Condition
+        const head = addNode({
+          id: cond.id,
+          kind: 'decision',
+          label: cond.message,
+          laneIndex: laneIdx,
+          subCol,
+          row,
+        })
+        recordLaneVisit(visited, laneIdx, subCol)
+        nodeIds.push(head.id)
+
+        const rawBranches: Array<{ label: string; children: Step[] }> = [
+          { label: cond.then.label || 'yes', children: cond.then.children },
+        ]
+        if (cond.else) {
+          rawBranches.push({ label: cond.else.label || 'no', children: cond.else.children })
+        }
+
+        const {
+          branchResults,
+          maxBranchRow,
+          visited: branchVisited,
+          allNodeIds,
+        } = buildParallelBranches(rawBranches, row + 1, laneOffsets)
+        mergeVisited(visited, branchVisited)
+        nodeIds.push(...allNodeIds)
+
+        const mergeRow = Math.max(row + 1, maxBranchRow + 1)
+        const mergeId = `${cond.id}-end`
+        const merge = addNode({
+          id: mergeId,
+          kind: 'merge',
+          label: '',
+          laneIndex: laneIdx,
+          subCol,
+          row: mergeRow,
+        })
+        nodeIds.push(merge.id)
+
+        branchResults.forEach(({ label, res }) => {
+          if (res.entryId) {
+            addEdge(head.id, res.entryId, 'branch', label)
+            if (!res.terminates) {
+              res.exitIds.forEach(exId => addEdge(exId, merge.id, 'join'))
+            }
+          } else {
+            addEdge(head.id, merge.id, 'bypass', label)
+          }
+        })
+
+        const allTerminate = branchResults.length > 0 && branchResults.every(b => b.res.entryId && b.res.terminates)
+        return {
+          entryId: head.id,
+          exitIds: allTerminate ? [] : [merge.id],
+          maxRow: mergeRow,
+          terminates: allTerminate,
+          visitedLanes: visited,
+          nodeIds,
+        }
+      }
+      case 'switch': {
+        const sw = step.value as Switch
+        const head = addNode({
+          id: sw.id,
+          kind: 'decision',
+          label: sw.message || 'switch',
+          laneIndex: laneIdx,
+          subCol,
+          row,
+        })
+        recordLaneVisit(visited, laneIdx, subCol)
+        nodeIds.push(head.id)
+
+        const rawBranches = sw.children.map((caseStep: Step<Case>) => ({
+          label: caseStep.value.confirmLabel || '',
+          children: caseStep.value.children,
+        }))
+
+        const {
+          branchResults,
+          maxBranchRow,
+          visited: branchVisited,
+          allNodeIds,
+        } = buildParallelBranches(rawBranches, row + 1, laneOffsets)
+        mergeVisited(visited, branchVisited)
+        nodeIds.push(...allNodeIds)
+
+        const mergeRow = Math.max(row + 1, maxBranchRow + 1)
+        const merge = addNode({
+          id: `${sw.id}-end`,
+          kind: 'merge',
+          label: '',
+          laneIndex: laneIdx,
+          subCol,
+          row: mergeRow,
+        })
+        nodeIds.push(merge.id)
+
+        branchResults.forEach(({ label, res }) => {
+          if (res.entryId) {
+            addEdge(head.id, res.entryId, 'branch', label)
+            if (!res.terminates) {
+              res.exitIds.forEach(exId => addEdge(exId, merge.id, 'join'))
+            }
+          } else {
+            addEdge(head.id, merge.id, 'bypass', label)
+          }
+        })
+
+        const allTerminate = branchResults.length > 0 && branchResults.every(b => b.res.entryId && b.res.terminates)
+        return {
+          entryId: head.id,
+          exitIds: allTerminate ? [] : [merge.id],
+          maxRow: mergeRow,
+          terminates: allTerminate,
+          visitedLanes: visited,
+          nodeIds,
+        }
+      }
+      case 'fork': {
+        const fork = step.value as Fork
+        const startBar = addNode({
+          id: fork.id,
+          kind: 'fork-start',
+          label: '',
+          laneIndex: laneIdx,
+          subCol,
+          row,
+        })
+        recordLaneVisit(visited, laneIdx, subCol)
+        nodeIds.push(startBar.id)
+
+        const rawBranches = fork.branches.map((branchStep: Step<ForkBranch>) => ({
+          label: '',
+          children: branchStep.value.children,
+        }))
+
+        const {
+          branchResults,
+          maxBranchRow,
+          visited: branchVisited,
+          allNodeIds,
+        } = buildParallelBranches(rawBranches, row + 1, laneOffsets)
+        mergeVisited(visited, branchVisited)
+        nodeIds.push(...allNodeIds)
+
+        const endRow = Math.max(row + 1, maxBranchRow + 1)
+        const endNode = addNode({
+          id: `${fork.id}-end`,
+          kind: fork.shouldMerge ? 'merge' : 'fork-end',
+          label: '',
+          laneIndex: laneIdx,
+          subCol,
+          row: endRow,
+        })
+        nodeIds.push(endNode.id)
+
+        // Track fork branch entry/exit ids for bar span computation
+        ;(startBar as any)._branchNodeIds = allNodeIds
+        ;(endNode as any)._branchNodeIds = allNodeIds
+
+        branchResults.forEach(({ res }) => {
+          if (res.entryId) {
+            addEdge(startBar.id, res.entryId, 'fork')
+            if (!res.terminates) {
+              res.exitIds.forEach(exId => addEdge(exId, endNode.id, fork.shouldMerge ? 'join' : 'fork'))
+            }
+          }
+        })
+
+        const allTerminate = branchResults.length > 0 && branchResults.every(b => b.res.entryId && b.res.terminates)
+        return {
+          entryId: startBar.id,
+          exitIds: allTerminate ? [] : [endNode.id],
+          maxRow: endRow,
+          terminates: allTerminate,
+          visitedLanes: visited,
+          nodeIds,
+        }
+      }
+      case 'while': {
+        const wh = step.value as While
+        const head = addNode({
+          id: wh.id,
+          kind: 'decision',
+          label: wh.message,
+          laneIndex: laneIdx,
+          subCol,
+          row,
+        })
+        recordLaneVisit(visited, laneIdx, subCol)
+        nodeIds.push(head.id)
+
+        const bodyRes = buildSequence(wh.children, row + 1, laneOffsets)
+        mergeVisited(visited, bodyRes.visitedLanes)
+        nodeIds.push(...bodyRes.nodeIds)
+
+        const endRow = (bodyRes.entryId ? bodyRes.maxRow : row) + 1
+        const endMerge = addNode({
+          id: `${wh.id}-end`,
+          kind: 'merge',
+          label: '',
+          laneIndex: laneIdx,
+          subCol,
+          row: endRow,
+        })
+        nodeIds.push(endMerge.id)
+
+        if (bodyRes.entryId) {
+          addEdge(head.id, bodyRes.entryId, 'branch', wh.confirmLabel || 'yes')
+          if (!bodyRes.terminates) {
+            bodyRes.exitIds.forEach(exId =>
+              addEdge(exId, head.id, 'back', '', { side: 'right', nodeIds: [head.id, ...bodyRes.nodeIds] }),
+            )
+          }
+        }
+        addEdge(head.id, endMerge.id, 'bypass', wh.denyLabel || '', {
+          side: 'left',
+          nodeIds: [head.id, endMerge.id, ...bodyRes.nodeIds],
+        })
+
+        return {
+          entryId: head.id,
+          exitIds: [endMerge.id],
+          maxRow: endRow,
+          terminates: false,
+          visitedLanes: visited,
+          nodeIds,
+        }
+      }
+      case 'repeat': {
+        const rep = step.value as Repeat
+        const startNode = addNode({
+          id: rep.id,
+          kind: rep.firstAction ? 'action' : 'merge',
+          label: rep.firstAction ? actionLabel(rep.firstAction) : '',
+          laneIndex: laneIdx,
+          subCol,
+          row,
+        })
+        recordLaneVisit(visited, laneIdx, subCol)
+        nodeIds.push(startNode.id)
+
+        const bodyRes = buildSequence(rep.children, row + 1, laneOffsets)
+        mergeVisited(visited, bodyRes.visitedLanes)
+        nodeIds.push(...bodyRes.nodeIds)
+
+        const endRow = (bodyRes.entryId ? bodyRes.maxRow : row) + 1
+        const decision = addNode({
+          id: `${rep.id}-end`,
+          kind: 'decision',
+          label: rep.message,
+          laneIndex: laneIdx,
+          subCol,
+          row: endRow,
+        })
+        nodeIds.push(decision.id)
+
+        if (bodyRes.entryId) {
+          addEdge(startNode.id, bodyRes.entryId, 'normal')
+          if (!bodyRes.terminates) {
+            bodyRes.exitIds.forEach(exId => addEdge(exId, decision.id, 'normal'))
+          }
+        } else {
+          addEdge(startNode.id, decision.id, 'normal')
+        }
+
+        addEdge(decision.id, startNode.id, 'back', rep.confirmLabel || '', {
+          side: 'left',
+          nodeIds: [startNode.id, decision.id, ...bodyRes.nodeIds],
+        })
+
+        return {
+          entryId: startNode.id,
+          exitIds: [decision.id],
+          maxRow: endRow,
+          terminates: false,
+          visitedLanes: visited,
+          nodeIds,
+        }
+      }
+      case 'group': {
+        const g = step.value as AGroup
+        return buildSequence(g.children, row, laneOffsets)
+      }
+      case 'case': {
+        const c = step.value as Case
+        return buildSequence(c.children, row, laneOffsets)
+      }
+      case 'forkBranch': {
+        const fb = step.value as ForkBranch
+        return buildSequence(fb.children, row, laneOffsets)
+      }
+      default:
+        return {
+          exitIds: [],
+          maxRow: row - 1,
+          terminates: false,
+          visitedLanes: visited,
+          nodeIds,
+        }
+    }
+  }
+
+  buildSequence(ir.steps, 0, new Map())
+
+  // 2. X-Axis Fixed Tracks
+  const laneSubColCounts = lanes.map(() => 1)
+  nodes.forEach(node => {
+    if (node.kind === 'fork-start' || node.kind === 'fork-end') return
+    if (node.subCol + 1 > laneSubColCounts[node.laneIndex]) {
+      laneSubColCounts[node.laneIndex] = node.subCol + 1
+    }
+  })
+
+  const columns: SwimlaneColumn[] = lanes.map((lane, index) => {
+    const subColCount = laneSubColCounts[index]
+    const subColWidths = new Array(subColCount).fill(0)
+    nodes.forEach(node => {
+      if (node.laneIndex !== index) return
+      if (node.kind === 'fork-start' || node.kind === 'fork-end') return
+      if (node.width > subColWidths[node.subCol]) {
+        subColWidths[node.subCol] = node.width
+      }
+    })
+    const contentWidth = subColWidths.reduce((sum, w) => sum + w, 0) + Math.max(0, subColCount - 1) * metrics.subColGap
+    const headerDims = metrics.measureHeader(lane.name)
+    const width = Math.max(
+      headerDims.width + metrics.lanePadX * 2,
+      contentWidth + metrics.lanePadX * 2,
+      metrics.minLaneWidth,
+    )
+    return {
+      lane,
+      index,
+      x: 0,
+      width,
+      headerHeight: Math.max(metrics.headerHeight, headerDims.height),
+      subColCount,
+      subColWidths,
+      subColCenters: [],
+    }
+  })
+
+  if (metrics.laneWidthMode === 'same' && columns.length > 0) {
+    const maxW = Math.max(...columns.map(c => c.width))
+    columns.forEach(c => {
+      c.width = maxW
+    })
+  }
+
+  // Reserve outer left/right gutter if any loop uses outer-channel edges
+  const hasLeftOuter = edges.some(e => e.outerChannel?.side === 'left')
+  const hasRightOuter = edges.some(e => e.outerChannel?.side === 'right')
+  const leftMargin = hasLeftOuter ? metrics.outerChannelOffset : 0
+  const rightMargin = hasRightOuter ? metrics.outerChannelOffset : 0
+
+  let cursorX = leftMargin
+  const maxHeaderHeight = columns.length ? Math.max(...columns.map(c => c.headerHeight)) : metrics.headerHeight
+  columns.forEach(col => {
+    col.x = snap(cursorX, metrics)
+    col.headerHeight = maxHeaderHeight
+    const contentWidth =
+      col.subColWidths.reduce((sum, w) => sum + w, 0) + Math.max(0, col.subColCount - 1) * metrics.subColGap
+    let scX = col.x + (col.width - contentWidth) / 2
+    col.subColCenters = col.subColWidths.map(w => {
+      const center = snap(scX + w / 2, metrics)
+      scX += w + metrics.subColGap
+      return center
+    })
+    cursorX += col.width
+  })
+
+  const totalWidth = snap(cursorX + rightMargin, metrics)
+
+  // Assign node X centers
+  nodes.forEach(node => {
+    const col = columns[node.laneIndex]
+    if (!col) return
+    node.x = col.subColCenters[node.subCol] ?? snap(col.x + col.width / 2, metrics)
+  })
+
+  // Compute fork bar spans across branch centers
+  nodes.forEach(node => {
+    if (node.kind !== 'fork-start' && node.kind !== 'fork-end') return
+    const branchNodeIds: string[] = (node as any)._branchNodeIds || []
+    const xs = branchNodeIds
+      .map(id => nodeMap.get(id))
+      .filter((n): n is SwimlaneNode => Boolean(n))
+      .map(n => n.x)
+    if (xs.length > 0) {
+      const minX = Math.min(...xs)
+      const maxX = Math.max(...xs)
+      node.barLeft = snap(minX - metrics.forkBarPad, metrics)
+      node.barRight = snap(maxX + metrics.forkBarPad, metrics)
+      node.width = Math.max(node.width, node.barRight - node.barLeft)
+      node.x = snap((node.barLeft + node.barRight) / 2, metrics)
+    } else {
+      node.barLeft = snap(node.x - node.width / 2, metrics)
+      node.barRight = snap(node.x + node.width / 2, metrics)
+    }
+  })
+
+  // 3. Channel track grouping (for downward cross-column edges)
+  const channelEdges = new Map<number, SwimlaneEdge[]>()
+  edges.forEach(edge => {
+    if (edge.outerChannel) return
+    const from = nodeMap.get(edge.fromId)
+    const to = nodeMap.get(edge.toId)
+    if (!from || !to) return
+    if (to.row <= from.row) return
+    if (from.kind === 'fork-start' || to.kind === 'fork-end') return
+    if (from.x === to.x) return
+    const channelRow = edge.kind === 'branch' ? from.row : to.row - 1
+    const list = channelEdges.get(channelRow) || []
+    list.push(edge)
+    channelEdges.set(channelRow, list)
+  })
+
+  const edgeTrackMap = new Map<string, { channelRow: number; track: number; count: number }>()
+  channelEdges.forEach((list, channelRow) => {
+    list.sort((a, b) => {
+      const fa = nodeMap.get(a.fromId)!
+      const ta = nodeMap.get(a.toId)!
+      const fb = nodeMap.get(b.fromId)!
+      const tb = nodeMap.get(b.toId)!
+      return Math.min(fa.x, ta.x) - Math.min(fb.x, tb.x) || Math.abs(fa.x - ta.x) - Math.abs(fb.x - tb.x)
+    })
+    list.forEach((edge, idx) => {
+      edgeTrackMap.set(edge.id, { channelRow, track: idx, count: list.length })
+    })
+  })
+
+  // 4. Y-Axis Monotonic Rows
+  const maxRow = nodes.length ? Math.max(...nodes.map(n => n.row)) : 0
+  const rowHeights = new Array(maxRow + 1).fill(0)
+  nodes.forEach(node => {
+    if (node.height > rowHeights[node.row]) {
+      rowHeights[node.row] = node.height
+    }
+  })
+
+  const headerTop = metrics.topPadding
+  const contentTop = headerTop + maxHeaderHeight + metrics.rowGap
+  const rowTops: number[] = []
+  const rowBottoms: number[] = []
+  let cursorY = contentTop
+  for (let r = 0; r <= maxRow; r++) {
+    rowTops[r] = snap(cursorY, metrics)
+    rowBottoms[r] = snap(cursorY + rowHeights[r], metrics)
+    const trackCount = channelEdges.get(r)?.length || 0
+    const gap = Math.max(metrics.rowGap, (trackCount + 1) * metrics.channelTrackStep + metrics.channelTrackStep)
+    cursorY = rowBottoms[r] + gap
+  }
+
+  nodes.forEach(node => {
+    const rTop = rowTops[node.row]
+    const rH = rowHeights[node.row]
+    node.y = snap(rTop + rH / 2, metrics)
+  })
+
+  const totalHeight = snap((nodes.length ? rowBottoms[maxRow] : contentTop) + metrics.bottomPadding, metrics)
+
+  // 5. Route Orthogonal Edges
+  const nodeTop = (n: SwimlaneNode) => snap(n.y - n.height / 2, metrics)
+  const nodeBottom = (n: SwimlaneNode) => snap(n.y + n.height / 2, metrics)
+  const nodeLeft = (n: SwimlaneNode) => snap(n.x - n.width / 2, metrics)
+  const nodeRight = (n: SwimlaneNode) => snap(n.x + n.width / 2, metrics)
+
+  edges.forEach(edge => {
+    const from = nodeMap.get(edge.fromId)
+    const to = nodeMap.get(edge.toId)
+    if (!from || !to) return
+
+    if (edge.outerChannel) {
+      const involved = edge.outerChannel.nodeIds.map(id => nodeMap.get(id)).filter((n): n is SwimlaneNode => Boolean(n))
+      const isLeft = edge.outerChannel.side === 'left'
+      const extremeX = isLeft ? Math.min(...involved.map(nodeLeft)) : Math.max(...involved.map(nodeRight))
+      const channelX = snap(
+        isLeft ? extremeX - metrics.outerChannelOffset * 0.6 : extremeX + metrics.outerChannelOffset * 0.6,
+        metrics,
+      )
+      if (edge.kind === 'back') {
+        const startX = isLeft ? nodeLeft(from) : nodeRight(from)
+        const startY = from.y
+        const targetX = isLeft ? nodeLeft(to) : nodeRight(to)
+        const targetY = to.y
+        edge.points = dedupeOrthoPoints([
+          { x: startX, y: startY },
+          { x: channelX, y: startY },
+          { x: channelX, y: targetY },
+          { x: targetX, y: targetY },
+        ])
+        edge.labelPoint = {
+          x: channelX,
+          y: snap((startY + targetY) / 2, metrics),
+        }
+      } else {
+        // bypass edge around while body
+        const startX = nodeLeft(from)
+        const startY = from.y
+        const targetX = nodeLeft(to)
+        const targetY = to.y
+        edge.points = dedupeOrthoPoints([
+          { x: startX, y: startY },
+          { x: channelX, y: startY },
+          { x: channelX, y: targetY },
+          { x: targetX, y: targetY },
+        ])
+        edge.labelPoint = {
+          x: channelX,
+          y: snap((startY + targetY) / 2, metrics),
+        }
+      }
+      return
+    }
+
+    if (from.kind === 'fork-start') {
+      edge.points = dedupeOrthoPoints([
+        { x: to.x, y: nodeBottom(from) },
+        { x: to.x, y: nodeTop(to) },
+      ])
+      return
+    }
+
+    if (to.kind === 'fork-end') {
+      edge.points = dedupeOrthoPoints([
+        { x: from.x, y: nodeBottom(from) },
+        { x: from.x, y: nodeTop(to) },
+      ])
+      return
+    }
+
+    if (from.x === to.x) {
+      edge.points = dedupeOrthoPoints([
+        { x: from.x, y: nodeBottom(from) },
+        { x: to.x, y: nodeTop(to) },
+      ])
+      if (edge.label) {
+        edge.labelPoint = {
+          x: from.x,
+          y: snap((nodeBottom(from) + nodeTop(to)) / 2, metrics),
+        }
+      }
+      return
+    }
+
+    const trackInfo = edgeTrackMap.get(edge.id)
+    const chRow = trackInfo ? trackInfo.channelRow : to.row - 1
+    const gapTop = rowBottoms[chRow] ?? nodeBottom(from)
+    const gapBottom = rowTops[chRow + 1] ?? nodeTop(to)
+    const track = trackInfo?.track ?? 0
+    const count = trackInfo?.count ?? 1
+    const channelY = snap(gapTop + ((track + 1) / (count + 1)) * (gapBottom - gapTop), metrics)
+
+    edge.points = dedupeOrthoPoints([
+      { x: from.x, y: nodeBottom(from) },
+      { x: from.x, y: channelY },
+      { x: to.x, y: channelY },
+      { x: to.x, y: nodeTop(to) },
+    ])
+
+    if (edge.label) {
+      edge.labelPoint = {
+        x: snap(to.x, metrics),
+        y: snap((channelY + nodeTop(to)) / 2, metrics),
+      }
+    }
+  })
+
+  return {
+    columns,
+    nodes,
+    nodeMap,
+    edges,
+    width: totalWidth,
+    height: totalHeight,
+    headerTop,
+    contentTop,
+  }
+}
