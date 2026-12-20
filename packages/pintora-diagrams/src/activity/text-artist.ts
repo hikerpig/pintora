@@ -835,6 +835,30 @@ export function toActivitySwimlaneTextDiagramPlan(
         break
       }
     }
+
+    // Attached notes in swimlane ASCII mode
+    node.notes.forEach((note, idx) => {
+      const noteLines = note.text.split(/\r?\n/)
+      const maxNoteW = noteLines.reduce((m, l) => Math.max(m, stringCellWidth(l)), 0)
+      const noteW = Math.max(MIN_BOX_WIDTH, maxNoteW + 4)
+      const noteH = Math.max(BOX_HEIGHT, noteLines.length + 2)
+      const gap = 2
+      const noteX = note.placement === 'left' ? Math.max(0, left - noteW - gap) : left + Math.round(node.width) + gap
+      const noteY = Math.max(0, top + idx * (noteH + 1))
+      ops.push({
+        type: 'box',
+        x: noteX,
+        y: noteY,
+        width: noteW,
+        height: noteH,
+        stroke: 'dashed',
+        opaque: true,
+        layer: 'overlay',
+      })
+      noteLines.forEach((line, lineIdx) => {
+        ops.push(v2Text(noteX + Math.floor(noteW / 2), noteY + 1 + lineIdx, line, 'center', 'overlay'))
+      })
+    })
   })
 
   const size = measureTextDiagramOps(ops, layout.width)
