@@ -34,6 +34,7 @@ let lexer = moo.states({
     NL: MOO_NEWLINE,
     WS: { match: / +/, lineBreaks: false },
     QUOTED_WORD: QUOTED_WORD_REGEXP,
+    PIPE: /\|/,
     COLOR: COLOR_REGEXP,
     SEMICOLON: /;/,
     COLON: /:/,
@@ -114,6 +115,7 @@ statement ->
   | forkSentence
   | noteStatement
   | arrowLabelStatement
+  | swimlaneStatement
   | titleStatement
   | paramStatement _ %NL
   | configStatement _ %NL
@@ -333,6 +335,34 @@ arrowLabelStatement ->
     "->" __ words %SEMICOLON _ %NL {%
       function(d) {
         return { type: 'arrowLabel', text: d[2] } as ApplyPart
+      }
+    %}
+
+swimlaneStatement ->
+    %PIPE swimlaneColor %WS:* swimlaneLabel %WS:* %PIPE %WS:* %NL {%
+      function(d) {
+        return { type: 'swimlane', color: d[1], name: d[3] } as ApplyPart
+      }
+    %}
+  | %PIPE %WS:* swimlaneLabel %WS:* %PIPE %WS:* %NL {%
+      function(d) {
+        return { type: 'swimlane', name: d[2] } as ApplyPart
+      }
+    %}
+
+swimlaneColor ->
+    %COLOR %PIPE {% (d) => tv(d[0]).trim() %}
+  | %VALID_TEXT %PIPE {% (d) => tv(d[0]).trim() %}
+
+swimlaneLabel ->
+    %QUOTED_WORD {%
+      function(d) {
+        return getQuotedWord(d[0]).replace(/\\n/g, '\n').trim()
+      }
+    %}
+  | words {%
+      function(d) {
+        return d[0].trim()
       }
     %}
 
