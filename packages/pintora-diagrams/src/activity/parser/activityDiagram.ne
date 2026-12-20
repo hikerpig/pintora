@@ -242,6 +242,13 @@ wordsInParens ->
     %L_PAREN words %R_PAREN {% (d) => d[1] %}
 
 words ->
+    (%VALID_TEXT | %COLOR | %WS | %PIPE | %PHASE_SEP):+ {%
+      function(d) {
+        return d[0].map(o => tv(o[0])).join('')
+      }
+    %}
+
+plainWords ->
     (%VALID_TEXT | %COLOR | %WS):+ {%
       function(d) {
         return d[0].map(o => tv(o[0])).join('')
@@ -269,7 +276,7 @@ multilineText ->
         return getQuotedWord(ele)
       }
     %}
-  | (%VALID_TEXT|%WS|%NL):* {%
+  | (%VALID_TEXT|%WS|%NL|%PIPE|%PHASE_SEP):* {%
       function(d) {
         const ele = d[0]
         // console.log('[multiline text]', ele)
@@ -362,7 +369,7 @@ swimlaneLabel ->
         return getQuotedWord(d[0]).replace(/\\n/g, '\n').trim()
       }
     %}
-  | words {%
+  | plainWords {%
       function(d) {
         return d[0].trim()
       }

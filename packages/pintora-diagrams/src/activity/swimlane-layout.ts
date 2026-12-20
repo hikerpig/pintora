@@ -143,6 +143,7 @@ export type SwimlaneLayoutMetrics = {
 type BuildResult = {
   entryId?: string
   exitIds: string[]
+  exitLabel?: string
   maxRow: number
   terminates: boolean
   visitedLanes: Map<number, number>
@@ -445,7 +446,7 @@ export function layoutActivitySwimlanes(
 
       const stepId = (step.value as { id?: string }).id
       const arrowLabel = stepId ? arrowLabelByTarget.get(stepId) : undefined
-      prevLabel = arrowLabel?.text || ''
+      prevLabel = arrowLabel?.text || stepRes.exitLabel || ''
       prevExitIds = stepRes.exitIds
       prevTerminates = stepRes.terminates
       maxRow = Math.max(maxRow, stepRes.maxRow)
@@ -838,6 +839,7 @@ export function layoutActivitySwimlanes(
         return {
           entryId: startNode.id,
           exitIds: [decision.id],
+          exitLabel: rep.denyLabel || '',
           maxRow: endRow,
           terminates: false,
           visitedLanes: visited,
@@ -990,11 +992,11 @@ export function layoutActivitySwimlanes(
   // (MUST run before channel track grouping so channelRow reflects final remapped rows!)
   const phaseRowRange: Array<{ startRow: number; endRow: number }> = []
   if (hasPhases) {
-    // Keep merge / fork-end nodes at or after the latest phase reached by their incoming branches
+    // Keep forward control-flow nodes at or after the latest phase reached by their incoming edges
     // so edges never flow backward across phase boundaries and pierce intermediate boxes.
     let changed = true
     let guard = 0
-    while (changed && guard < 10) {
+    while (changed && guard < 20) {
       changed = false
       guard += 1
       edges.forEach(edge => {
@@ -1002,7 +1004,7 @@ export function layoutActivitySwimlanes(
         const from = nodeMap.get(edge.fromId)
         const to = nodeMap.get(edge.toId)
         if (!from || !to) return
-        if ((to.kind === 'merge' || to.kind === 'fork-end') && from.phaseIndex > to.phaseIndex) {
+        if (from.phaseIndex > to.phaseIndex) {
           to.phaseIndex = from.phaseIndex
           changed = true
         }

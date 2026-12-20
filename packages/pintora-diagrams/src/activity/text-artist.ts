@@ -726,8 +726,8 @@ export function toActivitySwimlaneTextDiagramPlan(
         }
       }
       if (from.x === to.x && from.y === to.y) continue
-      // Skip degenerate downward start that would sit on the bottom border row of a box/decision
-      if (i === 0) {
+      // Skip degenerate downward start that would sit on the bottom border row of a box/decision (TB only)
+      if (i === 0 && layout.direction === 'TB') {
         const sourceNode = layout.nodeMap.get(edge.fromId)
         if (sourceNode && (sourceNode.kind === 'action' || sourceNode.kind === 'decision')) {
           const sourceBottom = Math.round(sourceNode.y - sourceNode.height / 2) + Math.round(sourceNode.height) - 1
@@ -737,8 +737,8 @@ export function toActivitySwimlaneTextDiagramPlan(
         }
       }
       if (from.x === to.x && from.y === to.y) continue
-      // Avoid overwriting a horizontal bend on the bottom border row of a source box
-      if (i === 0 && from.y === to.y) {
+      // Avoid overwriting a horizontal bend on the bottom border row of a source box (TB only)
+      if (i === 0 && layout.direction === 'TB' && from.y === to.y) {
         const sourceNode = layout.nodeMap.get(edge.fromId)
         if (sourceNode && (sourceNode.kind === 'action' || sourceNode.kind === 'decision')) {
           const sourceBottom = Math.round(sourceNode.y - sourceNode.height / 2) + Math.round(sourceNode.height) - 1

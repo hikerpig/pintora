@@ -635,4 +635,80 @@ describe('activity-artist', () => {
     expect(lrPhases[0].x).toBeLessThan(lrPhases[1].x)
     expect(lrPhases[0].y).toBe(lrPhases[1].y)
   })
+
+  it('draws while, repeat with exit label, fork endmerge, detach, notes, and phase restoration in swimlanes', () => {
+    const code = stripStartEmptyLines(`
+    activityDiagram
+    |Client|
+    |Server|
+    == Intake ==
+    == Review ==
+    |Client|
+    == Intake ==
+    start
+    while (retry?) is (yes)
+      |Server|
+      :Attempt;
+      note right: retry note
+    endwhile (no)
+    repeat :Prepare;
+      :Poll;
+      note left: poll note
+    repeatwhile (more?) is (again) not (done)
+    if (check?) then (ok)
+      == Review ==
+      :Review Step;
+    else (skip)
+    endif
+    :After If;
+    fork
+      :Branch A;
+    forkagain
+      |Server|
+      :Branch B;
+      detach
+    endmerge
+    end
+    `)
+    const result = testDraw(code)
+    const edgeLabels: string[] = []
+    let noteCount = 0
+    traverseGraphicsIR(result.graphicIR, mark => {
+      if (mark.class === 'activity__edge-label' && mark.type === 'text') {
+        edgeLabels.push(mark.attrs.text)
+      }
+      if (mark.class === 'activity__note') {
+        noteCount += 1
+      }
+    })
+    expect(edgeLabels).toEqual(expect.arrayContaining(['yes', 'no', 'again', 'done', 'ok', 'skip']))
+    expect(noteCount).toBe(2)
+
+    const lrForkCode = stripStartEmptyLines(`
+    activityDiagram
+    @param {
+      layoutDirection LR
+    }
+    |Frontend|
+    |Backend|
+    |Frontend|
+    start
+    fork
+      :Render;
+    forkagain
+      |Backend|
+      :Fetch;
+    endfork
+    end
+    `)
+    const lrForkResult = testDraw(lrForkCode)
+    const forkBars: Array<{ width: number; height: number }> = []
+    traverseGraphicsIR(lrForkResult.graphicIR, mark => {
+      if (mark.class === 'activity__fork-bar' && mark.type === 'rect') {
+        forkBars.push({ width: mark.attrs.width, height: mark.attrs.height })
+      }
+    })
+    expect(forkBars.length).toBe(2)
+    expect(forkBars[0].height).toBeGreaterThan(forkBars[0].width)
+  })
 })

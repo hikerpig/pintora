@@ -345,4 +345,61 @@ activityDiagram
     expect(intakeIdx).toBeGreaterThan(0)
     expect(fulfillIdx).toBeGreaterThan(intakeIdx)
   })
+
+  it('connects consecutive same-lane actions in LR and preserves repeat deny labels and notes in swimlane ASCII', () => {
+    const lrCode = `
+activityDiagram
+  @param {
+    layoutDirection LR
+  }
+  |Client|
+  :First;
+  :Second;
+`
+    const lrText = renderToText(lrCode)
+    expect(lrText).toContain('First')
+    expect(lrText).toContain('Second')
+    expect(lrText).toMatch(/[─-]+▶/)
+
+    const fullCode = `
+activityDiagram
+  |Client|
+  |Server|
+  == Intake ==
+  == Review ==
+  |Client|
+  == Intake ==
+  start
+  while (retry?) is (yes)
+    |Server|
+    :Attempt;
+    note right: retry note
+  endwhile (no)
+  repeat :Prepare;
+    :Poll;
+    note right: poll note
+  repeatwhile (more?) is (again) not (done)
+  if (check?) then (ok)
+    == Review ==
+    :Review Step;
+  else (skip)
+  endif
+  :After If;
+  fork
+    :Branch A;
+  forkagain
+    |Server|
+    :Branch B;
+    kill
+  endmerge
+  end
+`
+    const uni = renderToText(fullCode)
+    expect(uni).toContain('retry note')
+    expect(uni).toContain('poll note')
+    expect(uni).toContain('done')
+    expect(uni).toContain('again')
+    expect(uni).toContain('Review Step')
+    expect(uni).toContain('(x) kill')
+  })
 })

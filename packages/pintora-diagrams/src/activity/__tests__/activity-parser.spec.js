@@ -873,4 +873,22 @@ endif
     expect(cond.value.else.children[0]).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-0' })
     expect(after).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-0' })
   })
+
+  it('preserves == and | characters inside ordinary activity text and conditions', () => {
+    const example = stripStartEmptyLines(`
+activityDiagram
+if (a == b) then (yes)
+  :Read a | b;
+else (no)
+  :Keep x == y;
+endif
+`)
+    parse(example)
+    const ir = db.getDiagramIR()
+    expect(ir.swimlanes).toEqual([])
+    expect(ir.phases).toEqual([])
+    expect(ir.steps[0].value.message).toBe('a == b')
+    expect(ir.steps[0].value.then.children[0].value.message).toBe('Read a | b')
+    expect(ir.steps[0].value.else.children[0].value.message).toBe('Keep x == y')
+  })
 })
