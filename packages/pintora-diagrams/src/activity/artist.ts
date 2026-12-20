@@ -1615,7 +1615,7 @@ function drawSwimlaneActivity(
         y: pb.y,
         width: pb.width,
         height: pb.height,
-        fill: 'none',
+        fill: 'transparent',
         stroke: conf.swimlanePhaseBorderColor,
         lineWidth: 1,
         lineDash: [6, 4],

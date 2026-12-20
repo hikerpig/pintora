@@ -1019,6 +1019,25 @@ export function layoutActivitySwimlanes(
   // Partition rows contiguously into phase bands when phases are declared
   const phaseRowRange: Array<{ startRow: number; endRow: number }> = []
   if (hasPhases) {
+    // Keep merge / fork-end nodes at or after the latest phase reached by their incoming branches
+    // so edges never flow backward across phase boundaries and pierce intermediate boxes.
+    let changed = true
+    let guard = 0
+    while (changed && guard < 10) {
+      changed = false
+      guard += 1
+      edges.forEach(edge => {
+        if (edge.kind === 'back') return
+        const from = nodeMap.get(edge.fromId)
+        const to = nodeMap.get(edge.toId)
+        if (!from || !to) return
+        if ((to.kind === 'merge' || to.kind === 'fork-end') && from.phaseIndex > to.phaseIndex) {
+          to.phaseIndex = from.phaseIndex
+          changed = true
+        }
+      })
+    }
+
     let nextRow = 0
     rawPhases.forEach((_phase, pIdx) => {
       const pNodes = nodes.filter(n => n.phaseIndex === pIdx)
@@ -1069,7 +1088,7 @@ export function layoutActivitySwimlanes(
   })
   // Extra breathing room between consecutive phase bands
   if (hasPhases) {
-    const phaseGapExtra = isCell ? 2 : 20
+    const phaseGapExtra = isCell ? 2 : 28
     phaseRowRange.forEach((range, idx) => {
       if (range.endRow >= 0 && idx < phaseRowRange.length - 1) {
         extraGapAfterRow.set(range.endRow, Math.max(extraGapAfterRow.get(range.endRow) || 0, phaseGapExtra))
@@ -1239,14 +1258,21 @@ export function layoutActivitySwimlanes(
   const finalHeight = snap(Math.max(totalHeight, ...groups.map(g => g.y + g.height + metrics.bottomPadding)), metrics)
 
   // Compute phase bands spanning all columns in canonical TB space
-  const phaseBandPad = isCell ? 1 : 10
+  const phaseBandPad = isCell ? 1 : 14
   const phaseBands: SwimlanePhaseBand[] = hasPhases
     ? rawPhases
         .map((phase, index) => {
           const range = phaseRowRange[index]
           if (!range || range.startRow < 0) return null
+          const groupsStartingHere = groups.filter(g => {
+            const gRows = g.nodeIds.map(id => nodeMap.get(id)?.row).filter((r): r is number => r !== undefined)
+            return gRows.length > 0 && Math.min(...gRows) === range.startRow
+          })
+          const minGroupTop = groupsStartingHere.length
+            ? Math.min(...groupsStartingHere.map(g => g.y)) - (isCell ? 0 : 8)
+            : Infinity
           const bandTop = snap(
-            index === 0 ? headerTop + maxHeaderHeight : rowTops[range.startRow] - phaseBandPad,
+            index === 0 ? headerTop + maxHeaderHeight : Math.min(rowTops[range.startRow] - phaseBandPad, minGroupTop),
             metrics,
           )
           const bandBottom = snap(
