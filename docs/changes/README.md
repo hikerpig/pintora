@@ -8,7 +8,7 @@ Date: 2026-12-06
 
 | Change | Status | Branch | Open Scope | Long-Term Doc Targets | Artifacts |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| *(none)* | — | — | — | — | — |
+| `activity-swimlanes` | Active (Phases 1–5) | `feat/activity-swimlane` | Activity swimlane grammar, IR, track-locked layout, SVG & ASCII renderers, theme config, tests | `docs/design/activity-swimlanes.md` | [spec](activity-swimlanes/spec.md) · [design](activity-swimlanes/design.md) · [plan](activity-swimlanes/plan.md) |
 
 ## Archived Changes
 
