@@ -226,32 +226,19 @@ const activityExample: DiagramExample = {
   code: stripStartEmptyLines(`
 activityDiagram
 title: Activity Example
-|Core|
-|#e8f4ff|Registry|
-|Renderer|
-== Setup ==
-== Render ==
-|Core|
-== Setup ==
 start
 partition Init {
   :read config;
-  |Registry|
   :init internal services;
   note left: init themes
 }
-|Core|
-== Render ==
 :Diagram requested;
-|Registry|
 if (diagram registered ?) then
   :get implementation;
 else (no)
-  |Core|
   :print error;
 endif
 
-|Renderer|
 switch ( renderer type )
 case ( svg )
   :Generate svg;
@@ -261,13 +248,46 @@ case ( custom )
   :Custom renderer output;
 endswitch
 
-|Core|
 while (data available?) is (available)
   :read data;
-  |Renderer|
   :generate diagrams;
 endwhile (no)
 
+end
+  `),
+}
+
+const activitySwimlaneExample: DiagramExample = {
+  name: 'Activity Swimlanes',
+  description: 'Sample for activityDiagram with swimlanes and phases',
+  code: stripStartEmptyLines(`
+activityDiagram
+title: Activity Swimlanes Example
+|Client|
+|#e8f4ff|API Server|
+|Worker|
+== Intake ==
+== Fulfillment ==
+|Client|
+== Intake ==
+start
+:Submit Order;
+|API Server|
+if (valid ?) then (yes)
+  partition "Order Processing" {
+    == Fulfillment ==
+    |Worker|
+    :Charge Payment;
+    |API Server|
+    :Dispatch Shipment;
+  }
+else (no)
+  |Client|
+  :Show Validation Error;
+endif
+|Client|
+== Fulfillment ==
+:Receive Confirmation;
 end
   `),
 }
@@ -393,6 +413,7 @@ export const EXAMPLES = {
   erLarge: erLargeExample,
   component: componentExample,
   activity: activityExample,
+  activitySwimlane: activitySwimlaneExample,
   mindmap: mindmapExample,
   gantt: ganttExample,
   dot: dotExample,
