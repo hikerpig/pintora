@@ -285,4 +285,33 @@ activityDiagram
     expect(uni).toContain('Charge Card')
     expect(uni).toMatch(/┌╌+Checkout Flow|┌╌ Checkout Flow|Checkout Flow╌+/)
   })
+
+  it('renders LR horizontal swimlanes with left-side headers and left-to-right flow without DOM', () => {
+    const code = `
+activityDiagram
+  @param {
+    layoutDirection LR
+  }
+  |Client|
+  |Server|
+  |Client|
+  start
+  :Send;
+  |Server|
+  :Handle;
+  |Client|
+  :Done;
+  end
+`
+    const uni = renderToText(code)
+    const lines = uni.split('\n')
+    const clientLineIdx = lines.findIndex(l => l.includes('Client'))
+    const serverLineIdx = lines.findIndex(l => l.includes('Server'))
+    expect(clientLineIdx).toBeGreaterThanOrEqual(0)
+    expect(serverLineIdx).toBeGreaterThan(clientLineIdx)
+
+    const sendLine = lines.find(l => l.includes('Send'))!
+    const doneLine = lines.find(l => l.includes('Done'))!
+    expect(sendLine.indexOf('Send')).toBeLessThan(doneLine.indexOf('Done'))
+  })
 })

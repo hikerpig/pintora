@@ -36,9 +36,12 @@ export type SwimlaneNode = {
   x: number
   /** Center Y after layout */
   y: number
-  /** For fork-start / fork-end bars */
+  /** For fork-start / fork-end bars in TB */
   barLeft?: number
   barRight?: number
+  /** For fork-start / fork-end bars in LR */
+  barTop?: number
+  barBottom?: number
   keywordLabel?: string
   terminates?: boolean
   notes: Note[]
@@ -65,7 +68,10 @@ export type SwimlaneColumn = {
   lane: Swimlane
   index: number
   x: number
+  y: number
   width: number
+  height: number
+  headerWidth: number
   headerHeight: number
   subColCount: number
   subColWidths: number[]
@@ -85,6 +91,7 @@ export type SwimlaneGroupFrame = {
 }
 
 export type SwimlaneLayoutResult = {
+  direction: 'TB' | 'LR'
   columns: SwimlaneColumn[]
   nodes: SwimlaneNode[]
   nodeMap: Map<string, SwimlaneNode>
@@ -97,6 +104,7 @@ export type SwimlaneLayoutResult = {
 }
 
 export type SwimlaneLayoutMetrics = {
+  direction?: 'TB' | 'LR'
   measureNode: (kind: SwimlaneNodeKind, label: string, keywordLabel?: string) => { width: number; height: number }
   measureHeader: (name: string) => { width: number; height: number }
   measureLabel?: (text: string) => { width: number; height: number }
@@ -264,7 +272,31 @@ function nudgeEdgeLabels(opts: {
   })
 }
 
-export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: SwimlaneLayoutMetrics): SwimlaneLayoutResult {
+export function layoutActivitySwimlanes(
+  ir: ActivityDiagramIR,
+  inputMetrics: SwimlaneLayoutMetrics,
+): SwimlaneLayoutResult {
+  const direction = inputMetrics.direction || 'TB'
+  const isLR = direction === 'LR'
+  const metrics: SwimlaneLayoutMetrics = isLR
+    ? {
+        ...inputMetrics,
+        direction: 'TB',
+        measureNode(kind, label, kw) {
+          const d = inputMetrics.measureNode(kind, label, kw)
+          return { width: d.height, height: d.width }
+        },
+        measureHeader(name) {
+          const d = inputMetrics.measureHeader(name)
+          return { width: d.height, height: d.width }
+        },
+        headerHeight: Math.max(
+          inputMetrics.headerHeight,
+          ...ir.swimlanes.map(l => inputMetrics.measureHeader(l.name).width + inputMetrics.lanePadX * 2),
+        ),
+        minLaneWidth: inputMetrics.channelTrackStep === 1 ? 7 : 72,
+      }
+    : inputMetrics
   const lanes = ir.swimlanes
   const laneIndexById = new Map<string, number>()
   lanes.forEach((lane, idx) => laneIndexById.set(lane.id, idx))
@@ -837,7 +869,10 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
       lane,
       index,
       x: 0,
+      y: 0,
       width,
+      height: 0,
+      headerWidth: width,
       headerHeight: Math.max(metrics.headerHeight, headerDims.height),
       subColCount,
       subColWidths,
@@ -1122,6 +1157,91 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
   )
   const finalHeight = snap(Math.max(totalHeight, ...groups.map(g => g.y + g.height + metrics.bottomPadding)), metrics)
 
+  // 7. Transpose canonical TB coordinates to screen-space LR when requested
+  if (isLR) {
+    const outWidth = finalHeight
+    const outHeight = finalWidth
+    const outHeaderTop = headerTop
+    const outContentTop = contentTop
+    columns.forEach(col => {
+      const oldX = col.x
+      const oldW = col.width
+      const oldHeaderH = col.headerHeight
+      col.x = outHeaderTop
+      col.y = oldX
+      col.width = outWidth - outHeaderTop
+      col.height = oldW
+      col.headerWidth = oldHeaderH
+      col.headerHeight = oldW
+    })
+    nodes.forEach(n => {
+      const oldX = n.x
+      const oldY = n.y
+      const oldW = n.width
+      const oldH = n.height
+      n.x = oldY
+      n.y = oldX
+      n.width = oldH
+      n.height = oldW
+      if (n.barLeft !== undefined && n.barRight !== undefined) {
+        n.barTop = n.barLeft
+        n.barBottom = n.barRight
+        n.barLeft = undefined
+        n.barRight = undefined
+      }
+    })
+    edges.forEach(e => {
+      e.points = e.points.map(p => ({ x: p.y, y: p.x }))
+      if (e.labelPoint) {
+        e.labelPoint = { x: e.labelPoint.y, y: e.labelPoint.x }
+      }
+    })
+    groups.forEach(g => {
+      const oldX = g.x
+      const oldY = g.y
+      const oldW = g.width
+      const oldH = g.height
+      g.x = oldY
+      g.y = oldX
+      g.width = oldH
+      g.height = oldW
+    })
+
+    const lrHeaderRects = columns.map(col => ({
+      x: col.x,
+      y: col.y,
+      w: col.headerWidth,
+      h: col.headerHeight,
+    }))
+    nudgeEdgeLabels({
+      edges,
+      nodes,
+      headerRects: lrHeaderRects,
+      metrics: inputMetrics,
+      maxWidth: outWidth,
+      maxHeight: outHeight,
+    })
+
+    return {
+      direction: 'LR',
+      columns,
+      nodes,
+      nodeMap,
+      edges,
+      groups,
+      width: outWidth,
+      height: outHeight,
+      headerTop: outHeaderTop,
+      contentTop: outContentTop,
+    }
+  }
+
+  columns.forEach(col => {
+    col.y = headerTop
+    col.height = finalHeight - headerTop
+    col.headerWidth = col.width
+  })
+
   // 7. Deterministic edge-label nudging to avoid headers, node boxes, and other labels
   const headerRects = columns.map(col => ({
     x: col.x,
@@ -1133,12 +1253,13 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
     edges,
     nodes,
     headerRects,
-    metrics,
+    metrics: inputMetrics,
     maxWidth: finalWidth,
     maxHeight: finalHeight,
   })
 
   return {
+    direction: 'TB',
     columns,
     nodes,
     nodeMap,

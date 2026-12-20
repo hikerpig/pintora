@@ -35,6 +35,7 @@ export type ActivityConf = BaseFontConfig & {
   swimlaneBackground: string
   swimlaneMinWidth: number
   swimlaneWidth: 'auto' | 'same'
+  layoutDirection: 'TB' | 'LR'
 }
 
 export const defaultConfig: ActivityConf = {
@@ -70,6 +71,7 @@ export const defaultConfig: ActivityConf = {
   swimlaneBackground: 'transparent',
   swimlaneMinWidth: 160,
   swimlaneWidth: 'auto',
+  layoutDirection: 'TB',
 } as const
 
 export const ACTIVITY_PARAM_DIRECTIVE_RULES = {
@@ -101,6 +103,7 @@ export const ACTIVITY_PARAM_DIRECTIVE_RULES = {
   swimlaneBackground: { valueType: 'color' },
   swimlaneMinWidth: { valueType: 'size' },
   swimlaneWidth: { valueType: 'string' },
+  layoutDirection: { valueType: 'string' },
 } as const
 
 export const configKey = 'activity'
@@ -110,10 +113,11 @@ const configurator = makeConfigurator<ActivityConf>({
   configKey,
   getConfigFromParamDirectives(configParams) {
     const out = interpreteConfigs(ACTIVITY_PARAM_DIRECTIVE_RULES, configParams)
-    const { swimlaneWidth, ...rest } = out
+    const { swimlaneWidth, layoutDirection, ...rest } = out
     return {
       ...rest,
       ...(swimlaneWidth === 'auto' || swimlaneWidth === 'same' ? { swimlaneWidth } : {}),
+      ...(layoutDirection === 'TB' || layoutDirection === 'LR' ? { layoutDirection } : {}),
     } as Partial<ActivityConf>
   },
   getConfigFromTheme(t) {

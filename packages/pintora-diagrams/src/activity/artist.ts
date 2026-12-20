@@ -1468,6 +1468,7 @@ function drawSwimlaneActivity(
 ): GraphicsIR {
   const headerFont: IFont = { ...fontConfig, fontWeight: 'bold' }
   const metrics: SwimlaneLayoutMetrics = {
+    direction: conf.layoutDirection || 'TB',
     measureNode(kind, label) {
       if (kind === 'action' || kind === 'decision') {
         const { rectWidth, rectHeight } = getActionRectSize(label)
@@ -1525,9 +1526,9 @@ function drawSwimlaneActivity(
       'rect',
       {
         x: col.x,
-        y: layout.headerTop,
+        y: col.y,
         width: col.width,
-        height: bodyBottom - layout.headerTop,
+        height: col.height,
         fill: conf.swimlaneBackground,
         stroke: conf.swimlaneBorderColor,
         lineWidth: 1,
@@ -1538,8 +1539,8 @@ function drawSwimlaneActivity(
       'rect',
       {
         x: col.x,
-        y: layout.headerTop,
-        width: col.width,
+        y: col.y,
+        width: col.headerWidth,
         height: col.headerHeight,
         fill: col.lane.color || conf.swimlaneHeaderBackground,
         stroke: conf.swimlaneBorderColor,
@@ -1552,8 +1553,8 @@ function drawSwimlaneActivity(
       'text',
       {
         text: col.lane.name,
-        x: col.x + col.width / 2,
-        y: layout.headerTop + col.headerHeight / 2,
+        x: col.x + col.headerWidth / 2,
+        y: col.y + col.headerHeight / 2,
         width: headerDims.width,
         height: headerDims.height,
         fill: conf.swimlaneTitleColor,
@@ -1755,6 +1756,24 @@ function drawSwimlaneActivity(
       }
       case 'fork-start':
       case 'fork-end': {
+        if (layout.direction === 'LR') {
+          const barTop = node.barTop ?? node.y - node.height / 2
+          const barHeight = (node.barBottom ?? node.y + node.height / 2) - barTop
+          const barMark = makeMark(
+            'rect',
+            {
+              x: node.x - node.width / 2,
+              y: barTop,
+              width: node.width,
+              height: barHeight,
+              fill: conf.keywordBackground,
+              radius: 2,
+            },
+            { class: 'activity__fork-bar' },
+          )
+          nodeGroup.children.push(barMark)
+          break
+        }
         const barLeft = node.barLeft ?? node.x - node.width / 2
         const barWidth = (node.barRight ?? node.x + node.width / 2) - barLeft
         const barMark = makeMark(

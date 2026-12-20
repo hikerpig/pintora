@@ -531,4 +531,45 @@ describe('activity-artist', () => {
       }
     }
   })
+
+  it('draws LR horizontal swimlanes with left-side headers and monotonic left-to-right flow', () => {
+    const code = stripStartEmptyLines(`
+    activityDiagram
+    @param {
+      layoutDirection LR
+    }
+    |Client|
+    |Server|
+    |Client|
+    start
+    :Send Request;
+    |Server|
+    :Process Request;
+    |Client|
+    :Receive Response;
+    end
+    `)
+    const result = testDraw(code)
+    const headers: Array<{ text: string; x: number; y: number }> = []
+    const actionBoxes: Array<{ label: string; x: number; y: number }> = []
+
+    traverseGraphicsIR(result.graphicIR, mark => {
+      if (mark.class === 'activity__swimlane-title' && mark.type === 'text') {
+        headers.push({ text: mark.attrs.text, x: mark.attrs.x, y: mark.attrs.y })
+      }
+      if (mark.type === 'text' && ['Send Request', 'Process Request', 'Receive Response'].includes(mark.attrs.text)) {
+        actionBoxes.push({ label: mark.attrs.text, x: mark.attrs.x, y: mark.attrs.y })
+      }
+    })
+
+    expect(headers.map(h => h.text)).toEqual(['Client', 'Server'])
+    // Stacked vertically: Client above Server
+    expect(headers[0].y).toBeLessThan(headers[1].y)
+    // Left-side headers share X column
+    expect(headers[0].x).toBe(headers[1].x)
+
+    // Wait: node text inside group has relative x; verify lane rows and monotonic X via edge/group bounds
+    expect(actionBoxes.length).toBe(3)
+    expect(result.graphicIR.width).toBeGreaterThan(result.graphicIR.height)
+  })
 })

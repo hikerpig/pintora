@@ -1,5 +1,6 @@
 import { stringCellWidth } from '@pintora/core'
 import { measureTextDiagramOps, translateTextDiagramOps } from '../util/text-diagram'
+import { getConf } from './config'
 import { layoutActivitySwimlanes } from './swimlane-layout'
 type SwimlaneLayoutMetrics = import('./swimlane-layout').SwimlaneLayoutMetrics
 
@@ -486,8 +487,11 @@ export function toActivitySwimlaneTextDiagramPlan(
   ir: ActivityDiagramIR,
   config?: Partial<ActivityConf>,
 ): TextDiagramPlan {
+  const conf = getConf(ir, config)
+  const direction = conf.layoutDirection || 'TB'
   const titleOffset = ir.title ? 2 : 0
   const metrics: SwimlaneLayoutMetrics = {
+    direction,
     measureNode(kind, label, keywordLabel) {
       if (kind === 'action') {
         const lines = label.split(/\r?\n/)
@@ -553,45 +557,83 @@ export function toActivitySwimlaneTextDiagramPlan(
     ops.push(v2Text(Math.floor(layout.width / 2), 0, ir.title, 'center', 'overlay'))
   }
 
-  // 2. Swimlane header boxes and vertical lane dividers (bg layer)
+  // 2. Swimlane header boxes and lane dividers (bg layer)
   const headerTop = layout.headerTop
   const headerHeight = layout.columns[0]?.headerHeight ?? 3
   const laneBottom = layout.height - 1
 
-  layout.columns.forEach((col, idx) => {
-    const left = Math.round(col.x)
-    const right = Math.round(col.x + col.width - 1)
-    const headerLines = col.lane.name.split(/\r?\n/)
-    ops.push({
-      type: 'box',
-      x: left,
-      y: headerTop,
-      width: Math.max(3, right - left + 1),
-      height: headerHeight,
-      opaque: false,
-      layer: 'bg',
-    })
-    headerLines.forEach((line, lineIdx) => {
+  if (layout.direction === 'LR') {
+    const laneRight = layout.width - 1
+    layout.columns.forEach((col, idx) => {
+      const top = Math.round(col.y)
+      const h = Math.max(3, Math.round(col.headerHeight))
+      const hw = Math.max(3, Math.round(col.headerWidth))
+      const headerLines = col.lane.name.split(/\r?\n/)
       ops.push({
-        type: 'text',
-        x: Math.floor((left + right) / 2),
-        y: headerTop + 1 + lineIdx,
-        text: line,
-        align: 'center',
+        type: 'box',
+        x: Math.round(col.x),
+        y: top,
+        width: hw,
+        height: h,
+        opaque: false,
         layer: 'bg',
       })
+      headerLines.forEach((line, lineIdx) => {
+        ops.push({
+          type: 'text',
+          x: Math.round(col.x + hw / 2),
+          y: Math.round(top + h / 2 - (headerLines.length - 1) / 2 + lineIdx),
+          text: line,
+          align: 'center',
+          layer: 'bg',
+        })
+      })
+      if (idx > 0) {
+        ops.push({
+          type: 'line',
+          from: { x: Math.round(col.x + hw), y: top },
+          to: { x: laneRight, y: top },
+          stroke: 'dashed',
+          layer: 'bg',
+        })
+      }
     })
-    // Vertical lane divider between adjacent columns
-    if (idx > 0) {
+  } else {
+    layout.columns.forEach((col, idx) => {
+      const left = Math.round(col.x)
+      const right = Math.round(col.x + col.width - 1)
+      const headerLines = col.lane.name.split(/\r?\n/)
       ops.push({
-        type: 'line',
-        from: { x: left, y: headerTop + headerHeight },
-        to: { x: left, y: laneBottom },
-        stroke: 'dashed',
+        type: 'box',
+        x: left,
+        y: headerTop,
+        width: Math.max(3, right - left + 1),
+        height: headerHeight,
+        opaque: false,
         layer: 'bg',
       })
-    }
-  })
+      headerLines.forEach((line, lineIdx) => {
+        ops.push({
+          type: 'text',
+          x: Math.floor((left + right) / 2),
+          y: headerTop + 1 + lineIdx,
+          text: line,
+          align: 'center',
+          layer: 'bg',
+        })
+      })
+      // Vertical lane divider between adjacent columns
+      if (idx > 0) {
+        ops.push({
+          type: 'line',
+          from: { x: left, y: headerTop + headerHeight },
+          to: { x: left, y: laneBottom },
+          stroke: 'dashed',
+          layer: 'bg',
+        })
+      }
+    })
+  }
 
   // 2b. Group / partition frames spanning lanes (bg layer)
   layout.groups.forEach(group => {
@@ -725,6 +767,18 @@ export function toActivitySwimlaneTextDiagramPlan(
       }
       case 'fork-start':
       case 'fork-end': {
+        if (layout.direction === 'LR') {
+          const barTop = Math.round(node.barTop ?? top)
+          const barBottom = Math.round(node.barBottom ?? top + node.height - 1)
+          ops.push({
+            type: 'line',
+            from: { x: cx, y: barTop },
+            to: { x: cx, y: barBottom },
+            stroke: 'heavy',
+            layer: 'node',
+          })
+          break
+        }
         const barLeft = Math.round(node.barLeft ?? left)
         const barRight = Math.round(node.barRight ?? left + node.width - 1)
         ops.push({
