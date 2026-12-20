@@ -327,4 +327,108 @@ describe('activity-artist', () => {
     const result = testDraw(code)
     expect(result.graphicIR.mark).toBeTruthy()
   }, 1000) // 1s timeout
+
+  it('draws swimlane headers, colored backgrounds, cross-lane if/else, and orthogonal edges', () => {
+    const code = stripStartEmptyLines(`
+    activityDiagram
+    |Client|
+    |#e8f4ff|API Server|
+    |Worker|
+    |Client|
+    start
+    :Submit Order;
+    |API Server|
+    if (Valid?) then (yes)
+      |Worker|
+      :Process Async;
+    else (no)
+      |Client|
+      :Show Error;
+    endif
+    |Client|
+    :Done;
+    end
+    `)
+    const result = testDraw(code)
+    const titles: string[] = []
+    const headerFills: string[] = []
+    const edgeLabels: string[] = []
+    let diagonalSegments = 0
+
+    traverseGraphicsIR(result.graphicIR, mark => {
+      if (mark.class === 'activity__swimlane-title' && mark.type === 'text') {
+        titles.push(mark.attrs.text)
+      }
+      if (mark.class === 'activity__swimlane-header' && mark.type === 'rect') {
+        headerFills.push(mark.attrs.fill)
+      }
+      if (mark.class === 'activity__edge-label' && mark.type === 'text') {
+        edgeLabels.push(mark.attrs.text)
+      }
+      if (mark.class === 'activity__edge' && mark.type === 'path' && Array.isArray(mark.attrs.path)) {
+        let curX = 0
+        let curY = 0
+        mark.attrs.path.forEach((cmd: any) => {
+          const op = String(cmd[0]).toUpperCase()
+          if (op === 'M') {
+            curX = cmd[1]
+            curY = cmd[2]
+          } else if (op === 'L') {
+            const nx = cmd[1]
+            const ny = cmd[2]
+            if (Math.abs(nx - curX) > 0.01 && Math.abs(ny - curY) > 0.01) {
+              diagonalSegments += 1
+            }
+            curX = nx
+            curY = ny
+          }
+        })
+      }
+    })
+
+    expect(titles).toEqual(['Client', 'API Server', 'Worker'])
+    expect(headerFills[1]).toBe('#e8f4ff')
+    expect(edgeLabels).toEqual(expect.arrayContaining(['yes', 'no']))
+    expect(diagonalSegments).toBe(0)
+  })
+
+  it('draws cross-lane fork bars spanning branch columns and honors swimlaneWidth same', () => {
+    const code = stripStartEmptyLines(`
+    activityDiagram
+    @param {
+      swimlaneWidth same
+      swimlaneMinWidth 180
+    }
+    |Frontend|
+    |Backend|
+    |Frontend|
+    start
+    fork
+      |Frontend|
+      :Render UI;
+    forkagain
+      |Backend|
+      :Call Service;
+    endfork
+    end
+    `)
+    const result = testDraw(code)
+    const laneWidths: number[] = []
+    const forkBarWidths: number[] = []
+
+    traverseGraphicsIR(result.graphicIR, mark => {
+      if (mark.class === 'activity__swimlane-bg' && mark.type === 'rect') {
+        laneWidths.push(mark.attrs.width)
+      }
+      if (mark.class === 'activity__fork-bar' && mark.type === 'rect') {
+        forkBarWidths.push(mark.attrs.width)
+      }
+    })
+
+    expect(laneWidths.length).toBe(2)
+    expect(laneWidths[0]).toBe(laneWidths[1])
+    expect(laneWidths[0]).toBeGreaterThanOrEqual(180)
+    expect(forkBarWidths.length).toBe(2)
+    expect(forkBarWidths[0]).toBeGreaterThan(180)
+  })
 })

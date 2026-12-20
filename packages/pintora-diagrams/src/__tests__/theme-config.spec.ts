@@ -60,6 +60,14 @@ describe('cross-theme diagram config mapping', () => {
       const conf = getActivityConf(makeContext(themeName))
       expect(conf.noteTextColor).toBe(theme.noteTextColor || theme.textColor)
       expect(conf.edgeColor).toBe(theme.primaryLineColor)
+      expect(conf.swimlaneBorderColor).toBe(theme.primaryBorderColor)
+      expect(conf.swimlaneHeaderBackground).toBe(theme.groupBackground || theme.background1)
+      expect(conf.swimlaneTitleColor).toBe(theme.textColor)
+      expect(conf.swimlaneBackground).toBe(theme.canvasBackground || theme.background1)
+      if (themeName === 'dark' || themeName === 'larkDark') {
+        expect(conf.swimlaneBorderColor).not.toBe(PALETTE.normalDark)
+        expect(conf.swimlaneTitleColor).not.toBe(PALETTE.normalDark)
+      }
     }
   })
 

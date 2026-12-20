@@ -218,4 +218,49 @@ Second;
     const noteBIdx = lines.findIndex(l => l.includes('Note B'))
     expect(noteBIdx).toBe(noteAIdx + 1)
   })
+
+  it('renders activity swimlanes in unicode and ascii without DOM', () => {
+    expect(typeof (globalThis as any).document).toBe('undefined')
+    const code = `
+activityDiagram
+  |Client|
+  |API Server|
+  |Worker|
+  |Client|
+  start
+  :Submit;
+  |API Server|
+  if (Valid?) then (yes)
+    |Worker|
+    :Process;
+  else (no)
+    |Client|
+    :Reject;
+  endif
+  |Client|
+  end
+`
+    const uni = renderToText(code)
+    expect(uni).toContain('Client')
+    expect(uni).toContain('API Server')
+    expect(uni).toContain('Worker')
+    expect(uni).toContain('Submit')
+    expect(uni).toContain('Valid?')
+    expect(uni).toContain('Process')
+    expect(uni).toContain('Reject')
+
+    // Lane header order from left to right
+    const headerLine = uni
+      .split('\n')
+      .find(l => l.includes('Client') && l.includes('API Server') && l.includes('Worker'))
+    expect(headerLine).toBeTruthy()
+    expect(headerLine!.indexOf('Client')).toBeLessThan(headerLine!.indexOf('API Server'))
+    expect(headerLine!.indexOf('API Server')).toBeLessThan(headerLine!.indexOf('Worker'))
+
+    const asc = renderToText(code, { charset: 'ascii' })
+    expect(asc).toContain('Client')
+    expect(asc).toContain('API Server')
+    expect(asc).toContain('Worker')
+    expect(asc).not.toMatch(/[┌┐└┘─│▼▶]/)
+  })
 })

@@ -4,7 +4,7 @@ import * as path from 'node:path'
 import { runCheck } from '../commands/check'
 
 describe('runCheck', () => {
-  it('passes zero-DOM text check for all 25 registered cases', async () => {
+  it('passes zero-DOM text check for all 26 registered cases', async () => {
     const result = await runCheck({
       cwd: process.cwd(),
       target: 'text',
@@ -12,7 +12,7 @@ describe('runCheck', () => {
     })
 
     expect(result.target).toBe('text')
-    expect(result.total).toBe(25)
+    expect(result.total).toBe(26)
     expect(result.fail).toBe(0)
     expect(result.findings).toEqual([])
     expect(result.status).toBe('ok')
