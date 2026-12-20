@@ -225,6 +225,109 @@ activityDiagram
   end
 ```
 
+## Swimlanes
+
+Use `|Lane Name|` to switch between swimlanes (PlantUML-style imperative lane switching).
+
+- Wrap names containing spaces, special characters, or `|` in quotes: `|"Payment | Gateway"|`.
+- Specify a header color on first declaration using `#hex` or a named color: `|#e8f4ff|API Server|` or `|lightblue|Audit|`. Later `|Lane Name|` switches lanes without overriding the first color.
+- Consecutive lane lines at the top pre-declare lane order; otherwise lanes are ordered by first appearance.
+- Entering `if`/`else`, `switch`/`case`, `while`, `repeat`, `fork`, or `group`/`partition` inherits the current lane. Branches may switch lanes independently, and closing the block restores the pre-block lane.
+
+```pintora play
+activityDiagram
+  title: Order Processing Swimlanes
+  |Client|
+  |#e8f4ff|API Server|
+  |Worker|
+  |Client|
+  start
+  :Submit Order;
+  |API Server|
+  if (Valid?) then (yes)
+    |Worker|
+    :Process Async;
+  else (no)
+    |Client|
+    :Show Error;
+  endif
+  |Client|
+  :Done;
+  end
+```
+
+### Horizontal Swimlanes (`LR`)
+
+Set `layoutDirection LR` via `@param` to stack swimlanes vertically with left-side headers and flow left-to-right (default is `TB`).
+
+```pintora play
+activityDiagram
+  @param {
+    layoutDirection LR
+  }
+  |Client|
+  |API Server|
+  |Client|
+  start
+  :Send Request;
+  |API Server|
+  :Process Request;
+  |Client|
+  :Receive Response;
+  end
+```
+
+### Phases (2D Lane × Phase Grid)
+
+Use `== Phase Name ==` (or `== "Quoted Phase Name" ==`, with optional color `== #eef6ff | Intake ==`) to organize activities into perpendicular phase bands. `currentPhase` and `currentLane` are tracked independently and both are saved/restored across control-flow blocks.
+
+In `TB`, lanes are vertical columns and phases are horizontal bands with left-side headers. In `LR`, lanes are horizontal rows and phases are vertical bands with top headers.
+
+```pintora play
+activityDiagram
+  title: Activity Swimlanes Example
+  |Client|
+  |#e8f4ff|API Server|
+  |Worker|
+  == Intake ==
+  == Fulfillment ==
+  |Client|
+  == Intake ==
+  start
+  :Submit Order;
+  |API Server|
+  if (valid ?) then (yes)
+    partition "Order Processing" {
+      == Fulfillment ==
+      |Worker|
+      :Charge Payment;
+      |API Server|
+      :Dispatch Shipment;
+    }
+  else (no)
+    |Client|
+    :Show Validation Error;
+  endif
+  |Client|
+  == Fulfillment ==
+  :Receive Confirmation;
+  end
+```
+
+### Swimlane Config Options
+
+| Config key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `layoutDirection` | `'TB' \| 'LR'` | `'TB'` | Swimlane layout orientation (`TB` vertical columns or `LR` horizontal rows). |
+| `swimlaneWidth` | `'auto' \| 'same'` | `'auto'` | Fit each lane to its content or force all lanes to share the widest lane width. |
+| `swimlaneMinWidth` | `number` | `160` | Minimum lane width in pixels (`TB`). |
+| `swimlaneBorderColor` | `color` | theme `primaryBorderColor` | Lane border and divider stroke color. |
+| `swimlaneHeaderBackground` | `color` | theme `groupBackground` | Default lane header fill when no inline color is set. |
+| `swimlaneTitleColor` | `color` | theme `textColor` | Lane header title color. |
+| `swimlaneBackground` | `color` | theme `canvasBackground` | Lane column/row background fill. |
+| `swimlanePhaseBorderColor` | `color` | theme `secondaryBorderColor` | Phase band border and divider color. |
+| `swimlanePhaseHeaderBackground` | `color` | theme `secondaryColor` | Default phase header fill when no inline color is set. |
+| `swimlanePhaseTitleColor` | `color` | theme `textColor` | Phase header title color. |
 
 ## Override config
 
