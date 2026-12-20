@@ -225,34 +225,32 @@ const activityExample: DiagramExample = {
   description: 'Sample for a activityDiagram',
   code: stripStartEmptyLines(`
 activityDiagram
-title: Activity Example
+title: Activity Swimlanes Example
+|Client|
+|#e8f4ff|API Server|
+|Worker|
+== Intake ==
+== Fulfillment ==
+|Client|
+== Intake ==
 start
-partition Init {
-  :read config;
-  :init internal services;
-  note left: init themes
-}
-:Diagram requested;
-if (diagram registered ?) then
-  :get implementation;
+:Submit Order;
+|API Server|
+if (valid ?) then (yes)
+  partition "Order Processing" {
+    == Fulfillment ==
+    |Worker|
+    :Charge Payment;
+    |API Server|
+    :Dispatch Shipment;
+  }
 else (no)
-  :print error;
+  |Client|
+  :Show Validation Error;
 endif
-
-switch ( renderer type )
-case ( svg )
-  :Generate svg;
-case ( canvas )
-  :Draw canvas;
-case ( custom )
-  :Custom renderer output;
-endswitch
-
-while (data available?) is (available)
-  :read data;
-  :generate diagrams;
-endwhile (no)
-
+|Client|
+== Fulfillment ==
+:Receive Confirmation;
 end
   `),
 }
