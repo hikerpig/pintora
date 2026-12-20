@@ -42,3 +42,13 @@ flowchart LR
 - This delivery now implements all four previously deferred items: visual `group`/`partition` framing across lanes, dense edge-label nudging, `LR` horizontal swimlanes, and 2D `lane × phase` grids.
 - **2D Phase Syntax Trade-off**: Using `== Phase Name ==` (with optional `== #color | Phase Name ==`) matches PlantUML/Pintora sequence divider conventions and avoids any ambiguity with `|Lane|`, `:action;`, `#hex`, or `%%` comments. Keeping `currentPhaseId` strictly orthogonal to `currentLaneId` avoids Mermaid's duplicate-node / stray-lane bug.
 - **Transpose Strategy for `LR`**: The layout engine solves in canonical flow coordinates (lane axis = internal X, flow axis = internal Y). In `LR` mode, node/header dimensions are swapped before solving so text stays horizontal along the X flow axis, and all solved coordinates/bars/groups/edges are transposed back to screen coordinates before label collision nudging runs in real screen space.
+
+## Delivery & Closure
+
+- Completed: 2026-12-20
+- Promoted living design: [Activity Diagram Swimlanes & 2D Lane × Phase Grid](../../../design/activity-swimlanes.md)
+- Settled decisions & deviations:
+  - Delivered all four initially deferred items (`group`/`partition` framing across lanes, deterministic edge-label nudging, `LR` horizontal swimlanes, and 2D `lane × phase` grid with `== Phase ==` syntax).
+  - Kept the original `EXAMPLES.activity` untouched and added a separate `EXAMPLES.activitySwimlane` example for the live editor.
+  - Visual Canvas and ASCII walkthroughs fixed three real bugs: `fill: 'none'` rendering solid black in G-Canvas (switched to `'transparent'`), merge nodes staying in earlier phases across cross-phase branches, and channel track grouping running before phase row remapping. Also added attached `node.notes` rendering to swimlane ASCII mode.
+- Known non-blocking follow-ups: nested swimlanes remain unsupported; complex cross-lane branches spanning a `partition` frame may still cross the dashed frame border.
