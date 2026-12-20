@@ -529,6 +529,9 @@ export function toActivitySwimlaneTextDiagramPlan(
       const maxW = lines.reduce((m, l) => Math.max(m, stringCellWidth(l)), 0)
       return { width: maxW + 4, height: Math.max(3, lines.length + 2) }
     },
+    measureLabel(text) {
+      return { width: stringCellWidth(text), height: 1 }
+    },
     headerHeight: 3,
     lanePadX: 2,
     subColGap: 4,

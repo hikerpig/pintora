@@ -479,4 +479,56 @@ describe('activity-artist', () => {
       expect(groupRect.y + groupRect.height).toBeGreaterThanOrEqual(r.y + r.height)
     })
   })
+
+  it('nudges dense swimlane edge labels away from headers, node boxes, and each other', () => {
+    const code = stripStartEmptyLines(`
+    activityDiagram
+    |Client|
+    |Server|
+    |Client|
+    switch (route?)
+    case (create)
+      :Create Item;
+    case (update)
+      |Server|
+      :Update Item;
+    case (delete)
+      |Server|
+      :Delete Item;
+    case (archive)
+      |Client|
+      :Archive Item;
+    endswitch
+    end
+    `)
+    const result = testDraw(code)
+    const labelRects: Array<{ text: string; x: number; y: number; w: number; h: number }> = []
+    const headerRects: Array<{ x: number; y: number; w: number; h: number }> = []
+
+    traverseGraphicsIR(result.graphicIR, mark => {
+      if (mark.class === 'activity__swimlane-header' && mark.type === 'rect') {
+        headerRects.push({ x: mark.attrs.x, y: mark.attrs.y, w: mark.attrs.width, h: mark.attrs.height })
+      }
+      if (mark.class === 'activity__edge-label' && mark.type === 'text') {
+        const w = Math.max(16, mark.attrs.text.length * 6)
+        const h = 12
+        labelRects.push({ text: mark.attrs.text, x: mark.attrs.x - w / 2, y: mark.attrs.y - h / 2, w, h })
+      }
+    })
+
+    const overlaps = (
+      a: { x: number; y: number; w: number; h: number },
+      b: { x: number; y: number; w: number; h: number },
+    ) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+
+    expect(labelRects.map(l => l.text)).toEqual(expect.arrayContaining(['create', 'update', 'delete', 'archive']))
+    for (let i = 0; i < labelRects.length; i++) {
+      headerRects.forEach(hr => {
+        expect(overlaps(labelRects[i], hr)).toBe(false)
+      })
+      for (let j = i + 1; j < labelRects.length; j++) {
+        expect(overlaps(labelRects[i], labelRects[j])).toBe(false)
+      }
+    }
+  })
 })

@@ -99,6 +99,7 @@ export type SwimlaneLayoutResult = {
 export type SwimlaneLayoutMetrics = {
   measureNode: (kind: SwimlaneNodeKind, label: string, keywordLabel?: string) => { width: number; height: number }
   measureHeader: (name: string) => { width: number; height: number }
+  measureLabel?: (text: string) => { width: number; height: number }
   headerHeight: number
   lanePadX: number
   subColGap: number
@@ -166,6 +167,101 @@ function dedupeOrthoPoints(pts: SwimlanePoint[]): SwimlanePoint[] {
   }
   simplified.push(deduped[deduped.length - 1])
   return simplified
+}
+
+function rectsOverlap(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+}
+
+function nudgeEdgeLabels(opts: {
+  edges: SwimlaneEdge[]
+  nodes: SwimlaneNode[]
+  headerRects: Array<{ x: number; y: number; w: number; h: number }>
+  metrics: SwimlaneLayoutMetrics
+  maxWidth: number
+  maxHeight: number
+}) {
+  const { edges, nodes, headerRects, metrics, maxWidth, maxHeight } = opts
+  const isCell = metrics.channelTrackStep === 1
+  const pad = isCell ? 0 : 3
+  const defaultMeasure = (text: string) =>
+    isCell ? { width: text.length, height: 1 } : { width: Math.max(16, text.length * 7 + 6), height: 16 }
+  const measureLabel = metrics.measureLabel || defaultMeasure
+
+  const staticObstacles: Array<{ x: number; y: number; w: number; h: number }> = [
+    ...headerRects,
+    ...nodes
+      .filter(n => n.kind !== 'fork-start' && n.kind !== 'fork-end')
+      .map(n => ({
+        x: n.x - n.width / 2 - pad,
+        y: n.y - n.height / 2 - pad,
+        w: n.width + pad * 2,
+        h: n.height + pad * 2,
+      })),
+  ]
+
+  const placedLabels: Array<{ x: number; y: number; w: number; h: number }> = []
+  const labelRectAt = (cx: number, cy: number, w: number, h: number) => ({
+    x: cx - w / 2,
+    y: cy - h / 2,
+    w,
+    h,
+  })
+
+  const collides = (rect: { x: number; y: number; w: number; h: number }) => {
+    if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > maxWidth + (isCell ? 8 : 40)) {
+      return true
+    }
+    return staticObstacles.some(o => rectsOverlap(rect, o)) || placedLabels.some(o => rectsOverlap(rect, o))
+  }
+
+  // Deterministic order: top-to-bottom, left-to-right by initial anchor
+  const labeledEdges = edges
+    .filter(e => Boolean(e.label && e.labelPoint))
+    .slice()
+    .sort((a, b) => a.labelPoint!.y - b.labelPoint!.y || a.labelPoint!.x - b.labelPoint!.x)
+
+  labeledEdges.forEach(edge => {
+    const label = edge.label!
+    const anchor = edge.labelPoint!
+    const dims = measureLabel(label)
+    const w = dims.width + (isCell ? 1 : 4)
+    const h = dims.height + (isCell ? 0 : 2)
+    const stepY = isCell ? 1 : Math.max(metrics.channelTrackStep, h + 2)
+    const stepX = isCell ? Math.max(2, Math.ceil(w / 2) + 1) : Math.max(metrics.channelTrackStep * 2, w / 2 + 4)
+
+    const candidates: SwimlanePoint[] = [
+      { x: snap(anchor.x, metrics), y: snap(anchor.y, metrics) },
+      { x: snap(anchor.x, metrics), y: snap(anchor.y - stepY, metrics) },
+      { x: snap(anchor.x, metrics), y: snap(anchor.y + stepY, metrics) },
+      { x: snap(anchor.x + stepX, metrics), y: snap(anchor.y, metrics) },
+      { x: snap(anchor.x - stepX, metrics), y: snap(anchor.y, metrics) },
+      { x: snap(anchor.x + stepX, metrics), y: snap(anchor.y - stepY, metrics) },
+      { x: snap(anchor.x - stepX, metrics), y: snap(anchor.y - stepY, metrics) },
+      { x: snap(anchor.x + stepX, metrics), y: snap(anchor.y + stepY, metrics) },
+      { x: snap(anchor.x - stepX, metrics), y: snap(anchor.y + stepY, metrics) },
+      { x: snap(anchor.x, metrics), y: snap(anchor.y - stepY * 2, metrics) },
+      { x: snap(anchor.x, metrics), y: snap(anchor.y + stepY * 2, metrics) },
+      { x: snap(anchor.x + stepX * 2, metrics), y: snap(anchor.y, metrics) },
+      { x: snap(anchor.x - stepX * 2, metrics), y: snap(anchor.y, metrics) },
+    ]
+
+    let chosen = candidates[0]
+    for (const c of candidates) {
+      if (c.y - h / 2 < 0 || c.y + h / 2 > maxHeight + (isCell ? 4 : 24)) continue
+      const rect = labelRectAt(c.x, c.y, w, h)
+      if (!collides(rect)) {
+        chosen = c
+        break
+      }
+    }
+
+    edge.labelPoint = chosen
+    placedLabels.push(labelRectAt(chosen.x, chosen.y, w, h))
+  })
 }
 
 export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: SwimlaneLayoutMetrics): SwimlaneLayoutResult {
@@ -1025,6 +1121,22 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
     metrics,
   )
   const finalHeight = snap(Math.max(totalHeight, ...groups.map(g => g.y + g.height + metrics.bottomPadding)), metrics)
+
+  // 7. Deterministic edge-label nudging to avoid headers, node boxes, and other labels
+  const headerRects = columns.map(col => ({
+    x: col.x,
+    y: headerTop,
+    w: col.width,
+    h: col.headerHeight,
+  }))
+  nudgeEdgeLabels({
+    edges,
+    nodes,
+    headerRects,
+    metrics,
+    maxWidth: finalWidth,
+    maxHeight: finalHeight,
+  })
 
   return {
     columns,

@@ -1491,6 +1491,10 @@ function drawSwimlaneActivity(
       const dims = calculateTextDimensions(name, headerFont)
       return { width: dims.width, height: dims.height + 16 }
     },
+    measureLabel(text) {
+      const dims = calcTextDims(text, fontConfig)
+      return { width: dims.width + 6, height: dims.height + 4 }
+    },
     headerHeight: Math.max(32, conf.fontSize + 18),
     lanePadX: 24,
     subColGap: 28,
