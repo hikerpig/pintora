@@ -431,4 +431,52 @@ describe('activity-artist', () => {
     expect(forkBarWidths.length).toBe(2)
     expect(forkBarWidths[0]).toBeGreaterThan(180)
   })
+
+  it('draws group/partition frames enclosing member nodes across multiple swimlanes', () => {
+    const code = stripStartEmptyLines(`
+    activityDiagram
+    |Client|
+    |Server|
+    |Client|
+    start
+    partition "Checkout Flow" {
+      :Submit Cart;
+      |Server|
+      :Charge Card;
+    }
+    |Client|
+    end
+    `)
+    const result = testDraw(code)
+    let groupRect: any = null
+    let groupLabel = ''
+    let maxHeaderBottom = 0
+    const actionRects: Array<{ x: number; y: number; width: number; height: number }> = []
+
+    traverseGraphicsIR(result.graphicIR, mark => {
+      if (mark.class === 'activity__swimlane-header' && mark.type === 'rect') {
+        maxHeaderBottom = Math.max(maxHeaderBottom, mark.attrs.y + mark.attrs.height)
+      }
+      if (mark.class === 'activity__group-rect' && mark.type === 'rect') {
+        groupRect = mark.attrs
+      }
+      if (mark.class === 'activity__group-label' && mark.type === 'text') {
+        groupLabel = mark.attrs.text
+      }
+      if (mark.type === 'rect' && !mark.class && mark.attrs.width > 40 && mark.attrs.height > 15) {
+        actionRects.push(mark.attrs)
+      }
+    })
+
+    expect(groupRect).toBeTruthy()
+    expect(groupLabel).toBe('Checkout Flow')
+    expect(groupRect.y).toBeGreaterThanOrEqual(maxHeaderBottom)
+    expect(actionRects.length).toBe(2)
+    actionRects.forEach(r => {
+      expect(groupRect.x).toBeLessThanOrEqual(r.x)
+      expect(groupRect.x + groupRect.width).toBeGreaterThanOrEqual(r.x + r.width)
+      expect(groupRect.y).toBeLessThanOrEqual(r.y)
+      expect(groupRect.y + groupRect.height).toBeGreaterThanOrEqual(r.y + r.height)
+    })
+  })
 })

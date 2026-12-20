@@ -17,9 +17,7 @@ Pintora's `activityDiagram` supports sequential actions, `if/else`, `switch/case
 
 ## Non-Goals
 
-- Nested swimlanes.
-- 2D lane × phase grids.
-- Horizontal (`LR`) swimlanes.
+- Nested swimlanes (multiple stacked swimlane hierarchies).
 - Replacing Dagre for non-swimlane activity diagrams.
 
 ## Contract
@@ -76,4 +74,36 @@ Pintora's `activityDiagram` supports sequential actions, `if/else`, `switch/case
 ### S-6: Backward Compatibility & Verification
 
 - Zero snapshot changes on existing non-swimlane activity diagrams.
-- Focused tests cover parser/IR, SVG renderer, zero-DOM ASCII renderer (`@jest-environment node`), theme config, and a `diagram-check` case.
+- Focused tests cover parser/IR, SVG renderer, zero-DOM ASCII renderer (`@jest-environment node`), theme config, and `diagram-check` cases.
+
+### S-7: Visual `group` / `partition` Framing Across Lanes
+
+- When a `group` or `partition` appears in a swimlane diagram, compute its enclosing frame (`SwimlaneGroupFrame`) across all member nodes and spanned lane tracks, clamping away from lane headers and phase headers.
+- Render group frames in both SVG (`activity__swimlane-groups` behind nodes/edges) and zero-DOM ASCII (dashed `bg` box + label).
+- Non-swimlane `group`/`partition` rendering remains unchanged.
+
+### S-8: Dense Edge-Label Nudging
+
+- Run deterministic collision avoidance for edge labels in `swimlane-layout.ts` (shared by SVG and ASCII) against:
+  - previously placed edge labels,
+  - node boxes / decision diamonds,
+  - lane and phase header bars.
+- Prefer small, predictable nudges near the routed edge segment / track channel so labels stay clearly associated with their edges.
+
+### S-9: `LR` Horizontal Swimlanes
+
+- Add `layoutDirection: 'TB' | 'LR'` (default `'TB'`) to `activity/config.ts`, matching the convention in `er`, `class`, `dot`, and `mindmap`.
+- In `LR`, lanes stack vertically as horizontal rows with left-side headers and flow advances monotonically left-to-right across columns via axis transposition in `swimlane-layout.ts` (keeping node text horizontal).
+- Default `TB` output is unchanged.
+
+### S-10: `lane × phase` 2D Grid
+
+- Add unambiguous perpendicular phase divider syntax:
+  - `== Phase Name ==`
+  - `== "Quoted Phase Name" ==`
+  - Optional leading color: `== #color | Phase Name ==` / `== namedColor | Phase Name ==`
+- `ActivityDb` tracks `currentPhaseId` independently from `currentLaneId`. Switching lane never changes phase; switching phase never changes lane. Control-flow blocks and sibling branches save/restore both.
+- `ActivityDiagramIR.phases: Phase[]` (empty array when unused) and `Step.phaseId?: string` (omitted when unused).
+- In `TB`: lanes are vertical columns (X) and phases are horizontal bands (Y) with a left-side phase header gutter.
+- In `LR`: lanes are horizontal rows (Y) and phases are vertical bands (X) with a top-side phase header gutter.
+- Theme config adds `swimlanePhaseBorderColor`, `swimlanePhaseHeaderBackground`, and `swimlanePhaseTitleColor`.

@@ -1507,6 +1507,7 @@ function drawSwimlaneActivity(
   const layout = layoutActivitySwimlanes(ir, metrics)
   const rootMark: Group = makeEmptyGroup()
   const laneGroup = makeMark('group', {}, { children: [], class: 'activity__swimlanes' })
+  const groupFrameLayer = makeMark('group', {}, { children: [], class: 'activity__swimlane-groups' })
   const edgeGroup = makeMark('group', {}, { children: [], class: 'activity__swimlane-edges' })
   const nodeGroup = makeMark('group', {}, { children: [], class: 'activity__swimlane-nodes' })
   const noteGroup = makeMark('group', {}, { children: [], class: 'activity__swimlane-notes' })
@@ -1562,12 +1563,49 @@ function drawSwimlaneActivity(
     laneGroup.children.push(colGroup)
   })
 
-  // 2. Draw orthogonal edges
+  // 2. Draw group frames & orthogonal edges
   const bounds = makeBounds()
   bounds.left = 0
   bounds.top = 0
   bounds.right = layout.width
   bounds.bottom = layout.height
+
+  layout.groups.forEach(group => {
+    const gMark = makeMark('group', {}, { children: [], class: 'activity__group' })
+    const rectMark = makeMark(
+      'rect',
+      {
+        x: group.x,
+        y: group.y,
+        width: group.width,
+        height: group.height,
+        fill: group.background || conf.groupBackground,
+        fillOpacity: group.background ? 0.28 : 0.16,
+        stroke: conf.groupBorderColor,
+        lineWidth: 1.5,
+        lineDash: [4, 3],
+        radius: 4,
+      },
+      { class: 'activity__group-rect' },
+    )
+    const labelMark = makeMark(
+      'text',
+      {
+        text: group.label,
+        x: group.x + 8,
+        y: group.y + 6,
+        fill: conf.textColor,
+        ...fontConfig,
+        fontWeight: 'bold',
+        textBaseline: 'top',
+        textAlign: 'left',
+      },
+      { class: 'activity__group-label' },
+    )
+    gMark.children.push(rectMark, labelMark)
+    groupFrameLayer.children.push(gMark)
+    tryExpandBounds(bounds, calcBound([rectMark]))
+  })
 
   layout.edges.forEach(edge => {
     if (!edge.points.length) return
@@ -1766,7 +1804,7 @@ function drawSwimlaneActivity(
 
   layout.nodes.forEach(drawSwimlaneNode)
 
-  rootMark.children.push(laneGroup, edgeGroup, nodeGroup, noteGroup)
+  rootMark.children.push(laneGroup, groupFrameLayer, edgeGroup, nodeGroup, noteGroup)
 
   const titleMaker = new DiagramTitleMaker({
     title: ir.title,

@@ -590,6 +590,32 @@ export function toActivitySwimlaneTextDiagramPlan(
     }
   })
 
+  // 2b. Group / partition frames spanning lanes (bg layer)
+  layout.groups.forEach(group => {
+    const left = Math.round(group.x)
+    const top = Math.round(group.y)
+    const minW = Math.max(Math.round(group.width), stringCellWidth(group.label) + 4)
+    const height = Math.max(3, Math.round(group.height))
+    ops.push({
+      type: 'box',
+      x: left,
+      y: top,
+      width: minW,
+      height,
+      stroke: 'dashed',
+      opaque: false,
+      layer: 'bg',
+    })
+    ops.push({
+      type: 'text',
+      x: left + 2,
+      y: top,
+      text: group.label,
+      align: 'left',
+      layer: 'overlay',
+    })
+  })
+
   // 3. Orthogonal edges
   layout.edges.forEach(edge => {
     if (edge.points.length < 2) return

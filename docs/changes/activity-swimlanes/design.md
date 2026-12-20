@@ -39,6 +39,6 @@ flowchart LR
 
 ## Known Boundaries / Follow-ups
 
-- Nested `group`/`partition` boxes inside swimlanes currently lay out their child steps in their respective lanes; full visual group-box framing across lanes is deferred.
-- Cross-lane edge labels avoid the midpoint overlap where possible, but dense multi-lane diagrams with many parallel labels could benefit from dedicated label-nudging in a future pass.
-- `LR` horizontal swimlanes and 2D lane × phase grids are explicit non-goals for this delivery.
+- This delivery now implements all four previously deferred items: visual `group`/`partition` framing across lanes, dense edge-label nudging, `LR` horizontal swimlanes, and 2D `lane × phase` grids.
+- **2D Phase Syntax Trade-off**: Using `== Phase Name ==` (with optional `== #color | Phase Name ==`) matches PlantUML/Pintora sequence divider conventions and avoids any ambiguity with `|Lane|`, `:action;`, `#hex`, or `%%` comments. Keeping `currentPhaseId` strictly orthogonal to `currentLaneId` avoids Mermaid's duplicate-node / stray-lane bug.
+- **Transpose Strategy for `LR`**: The layout engine solves in canonical flow coordinates (lane axis = internal X, flow axis = internal Y). In `LR` mode, node/header dimensions are swapped before solving so text stays horizontal along the X flow axis, and all solved coordinates/bars/groups/edges are transposed back to screen coordinates before label collision nudging runs in real screen space.

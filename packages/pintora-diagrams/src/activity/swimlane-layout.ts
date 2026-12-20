@@ -72,11 +72,24 @@ export type SwimlaneColumn = {
   subColCenters: number[]
 }
 
+export type SwimlaneGroupFrame = {
+  id: string
+  label: string
+  background: string | null
+  x: number
+  y: number
+  width: number
+  height: number
+  depth: number
+  nodeIds: string[]
+}
+
 export type SwimlaneLayoutResult = {
   columns: SwimlaneColumn[]
   nodes: SwimlaneNode[]
   nodeMap: Map<string, SwimlaneNode>
   edges: SwimlaneEdge[]
+  groups: SwimlaneGroupFrame[]
   width: number
   height: number
   headerTop: number
@@ -97,6 +110,9 @@ export type SwimlaneLayoutMetrics = {
   outerChannelOffset: number
   topPadding: number
   bottomPadding: number
+  groupPadX?: number
+  groupPadTop?: number
+  groupPadBottom?: number
 }
 
 type BuildResult = {
@@ -173,6 +189,13 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
   const nodes: SwimlaneNode[] = []
   const nodeMap = new Map<string, SwimlaneNode>()
   const edges: SwimlaneEdge[] = []
+  const pendingGroups: Array<{
+    id: string
+    label: string
+    background: string | null
+    depth: number
+    nodeIds: string[]
+  }> = []
   let edgeCounter = 0
 
   const resolveLaneIndex = (laneId?: string) => {
@@ -239,7 +262,12 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
     }
   }
 
-  const buildSequence = (steps: Step[], startRow: number, laneOffsets: Map<number, number>): BuildResult => {
+  const buildSequence = (
+    steps: Step[],
+    startRow: number,
+    laneOffsets: Map<number, number>,
+    groupDepth = 0,
+  ): BuildResult => {
     let row = startRow
     let entryId: string | undefined
     let prevExitIds: string[] = []
@@ -250,7 +278,7 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
     const nodeIds: string[] = []
 
     steps.forEach(step => {
-      const stepRes = buildStep(step, row, laneOffsets)
+      const stepRes = buildStep(step, row, laneOffsets, groupDepth)
       if (!stepRes.entryId) return
       if (!entryId) entryId = stepRes.entryId
 
@@ -285,6 +313,7 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
     branches: Array<{ label: string; children: Step[]; branchLaneId?: string }>,
     branchStartRow: number,
     parentOffsets: Map<number, number>,
+    groupDepth = 0,
   ) => {
     const currentOffsets = new Map(parentOffsets)
     const visited = new Map<number, number>()
@@ -293,7 +322,7 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
     const allNodeIds: string[] = []
 
     branches.forEach(branch => {
-      const res = buildSequence(branch.children, branchStartRow, currentOffsets)
+      const res = buildSequence(branch.children, branchStartRow, currentOffsets, groupDepth)
       branchResults.push({ label: branch.label, res })
       maxBranchRow = Math.max(maxBranchRow, res.maxRow)
       mergeVisited(visited, res.visitedLanes)
@@ -314,7 +343,7 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
     }
   }
 
-  const buildStep = (step: Step, row: number, laneOffsets: Map<number, number>): BuildResult => {
+  const buildStep = (step: Step, row: number, laneOffsets: Map<number, number>, groupDepth = 0): BuildResult => {
     const laneIdx = resolveLaneIndex(step.laneId)
     const subCol = getSubCol(laneOffsets, laneIdx)
     const visited = new Map<number, number>()
@@ -389,7 +418,7 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
           maxBranchRow,
           visited: branchVisited,
           allNodeIds,
-        } = buildParallelBranches(rawBranches, row + 1, laneOffsets)
+        } = buildParallelBranches(rawBranches, row + 1, laneOffsets, groupDepth)
         mergeVisited(visited, branchVisited)
         nodeIds.push(...allNodeIds)
 
@@ -449,7 +478,7 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
           maxBranchRow,
           visited: branchVisited,
           allNodeIds,
-        } = buildParallelBranches(rawBranches, row + 1, laneOffsets)
+        } = buildParallelBranches(rawBranches, row + 1, laneOffsets, groupDepth)
         mergeVisited(visited, branchVisited)
         nodeIds.push(...allNodeIds)
 
@@ -508,7 +537,7 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
           maxBranchRow,
           visited: branchVisited,
           allNodeIds,
-        } = buildParallelBranches(rawBranches, row + 1, laneOffsets)
+        } = buildParallelBranches(rawBranches, row + 1, laneOffsets, groupDepth)
         mergeVisited(visited, branchVisited)
         nodeIds.push(...allNodeIds)
 
@@ -559,7 +588,7 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
         recordLaneVisit(visited, laneIdx, subCol)
         nodeIds.push(head.id)
 
-        const bodyRes = buildSequence(wh.children, row + 1, laneOffsets)
+        const bodyRes = buildSequence(wh.children, row + 1, laneOffsets, groupDepth)
         mergeVisited(visited, bodyRes.visitedLanes)
         nodeIds.push(...bodyRes.nodeIds)
 
@@ -609,7 +638,7 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
         recordLaneVisit(visited, laneIdx, subCol)
         nodeIds.push(startNode.id)
 
-        const bodyRes = buildSequence(rep.children, row + 1, laneOffsets)
+        const bodyRes = buildSequence(rep.children, row + 1, laneOffsets, groupDepth)
         mergeVisited(visited, bodyRes.visitedLanes)
         nodeIds.push(...bodyRes.nodeIds)
 
@@ -649,15 +678,25 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
       }
       case 'group': {
         const g = step.value as AGroup
-        return buildSequence(g.children, row, laneOffsets)
+        const res = buildSequence(g.children, row, laneOffsets, groupDepth + 1)
+        if (res.nodeIds.length > 0) {
+          pendingGroups.push({
+            id: g.id,
+            label: g.label || g.name,
+            background: g.background,
+            depth: groupDepth,
+            nodeIds: [...res.nodeIds],
+          })
+        }
+        return res
       }
       case 'case': {
         const c = step.value as Case
-        return buildSequence(c.children, row, laneOffsets)
+        return buildSequence(c.children, row, laneOffsets, groupDepth)
       }
       case 'forkBranch': {
         const fb = step.value as ForkBranch
-        return buildSequence(fb.children, row, laneOffsets)
+        return buildSequence(fb.children, row, laneOffsets, groupDepth)
       }
       default:
         return {
@@ -808,8 +847,23 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
     }
   })
 
+  const groupPadX = metrics.groupPadX ?? (metrics.channelTrackStep === 1 ? 2 : 14)
+  const groupPadTop = metrics.groupPadTop ?? (metrics.channelTrackStep === 1 ? 2 : 24)
+  const groupPadBottom = metrics.groupPadBottom ?? (metrics.channelTrackStep === 1 ? 1 : 14)
+
   const headerTop = metrics.topPadding
-  const contentTop = headerTop + maxHeaderHeight + metrics.rowGap
+  const contentTop = headerTop + maxHeaderHeight + metrics.rowGap + (pendingGroups.length > 0 ? groupPadTop : 0)
+  const extraGapAfterRow = new Map<number, number>()
+  pendingGroups.forEach(pg => {
+    const rows = pg.nodeIds.map(id => nodeMap.get(id)?.row).filter((r): r is number => r !== undefined)
+    if (!rows.length) return
+    const minR = Math.min(...rows)
+    const maxR = Math.max(...rows)
+    if (minR > 0) {
+      extraGapAfterRow.set(minR - 1, Math.max(extraGapAfterRow.get(minR - 1) || 0, groupPadTop))
+    }
+    extraGapAfterRow.set(maxR, Math.max(extraGapAfterRow.get(maxR) || 0, groupPadBottom))
+  })
   const rowTops: number[] = []
   const rowBottoms: number[] = []
   let cursorY = contentTop
@@ -817,7 +871,8 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
     rowTops[r] = snap(cursorY, metrics)
     rowBottoms[r] = snap(cursorY + rowHeights[r], metrics)
     const trackCount = channelEdges.get(r)?.length || 0
-    const gap = Math.max(metrics.rowGap, (trackCount + 1) * metrics.channelTrackStep + metrics.channelTrackStep)
+    const baseGap = Math.max(metrics.rowGap, (trackCount + 1) * metrics.channelTrackStep + metrics.channelTrackStep)
+    const gap = baseGap + (extraGapAfterRow.get(r) || 0)
     cursorY = rowBottoms[r] + gap
   }
 
@@ -936,13 +991,49 @@ export function layoutActivitySwimlanes(ir: ActivityDiagramIR, metrics: Swimlane
     }
   })
 
+  // 6. Compute group/partition frames enclosing member nodes across lanes
+  const groups: SwimlaneGroupFrame[] = pendingGroups
+    .sort((a, b) => a.depth - b.depth)
+    .map(pg => {
+      const memberNodes = pg.nodeIds.map(id => nodeMap.get(id)).filter((n): n is SwimlaneNode => Boolean(n))
+      if (!memberNodes.length) return null
+      const minX = Math.min(...memberNodes.map(nodeLeft))
+      const maxX = Math.max(...memberNodes.map(nodeRight))
+      const minY = Math.min(...memberNodes.map(nodeTop))
+      const maxY = Math.max(...memberNodes.map(nodeBottom))
+      const frameX = snap(minX - groupPadX, metrics)
+      const minAllowedY = headerTop + maxHeaderHeight + (metrics.channelTrackStep === 1 ? 0 : 4)
+      const frameY = snap(Math.max(minAllowedY, minY - groupPadTop), metrics)
+      const frameRight = snap(maxX + groupPadX, metrics)
+      const frameBottom = snap(maxY + groupPadBottom, metrics)
+      return {
+        id: pg.id,
+        label: pg.label,
+        background: pg.background,
+        x: frameX,
+        y: frameY,
+        width: Math.max(0, frameRight - frameX),
+        height: Math.max(0, frameBottom - frameY),
+        depth: pg.depth,
+        nodeIds: pg.nodeIds,
+      }
+    })
+    .filter((g): g is SwimlaneGroupFrame => Boolean(g))
+
+  const finalWidth = snap(
+    Math.max(totalWidth, ...groups.map(g => g.x + g.width + (metrics.channelTrackStep === 1 ? 1 : 8))),
+    metrics,
+  )
+  const finalHeight = snap(Math.max(totalHeight, ...groups.map(g => g.y + g.height + metrics.bottomPadding)), metrics)
+
   return {
     columns,
     nodes,
     nodeMap,
     edges,
-    width: totalWidth,
-    height: totalHeight,
+    groups,
+    width: finalWidth,
+    height: finalHeight,
     headerTop,
     contentTop,
   }

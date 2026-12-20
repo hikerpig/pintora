@@ -263,4 +263,26 @@ activityDiagram
     expect(asc).toContain('Worker')
     expect(asc).not.toMatch(/[┌┐└┘─│▼▶]/)
   })
+
+  it('renders partition frame spanning multiple swimlanes without DOM', () => {
+    const code = `
+activityDiagram
+  |Client|
+  |Server|
+  |Client|
+  start
+  partition "Checkout Flow" {
+    :Submit Cart;
+    |Server|
+    :Charge Card;
+  }
+  |Client|
+  end
+`
+    const uni = renderToText(code)
+    expect(uni).toContain('Checkout Flow')
+    expect(uni).toContain('Submit Cart')
+    expect(uni).toContain('Charge Card')
+    expect(uni).toMatch(/┌╌+Checkout Flow|┌╌ Checkout Flow|Checkout Flow╌+/)
+  })
 })
