@@ -986,37 +986,8 @@ export function layoutActivitySwimlanes(
     }
   })
 
-  // 3. Channel track grouping (for downward cross-column edges)
-  const channelEdges = new Map<number, SwimlaneEdge[]>()
-  edges.forEach(edge => {
-    if (edge.outerChannel) return
-    const from = nodeMap.get(edge.fromId)
-    const to = nodeMap.get(edge.toId)
-    if (!from || !to) return
-    if (to.row <= from.row) return
-    if (from.kind === 'fork-start' || to.kind === 'fork-end') return
-    if (from.x === to.x) return
-    const channelRow = edge.kind === 'branch' ? from.row : to.row - 1
-    const list = channelEdges.get(channelRow) || []
-    list.push(edge)
-    channelEdges.set(channelRow, list)
-  })
-
-  const edgeTrackMap = new Map<string, { channelRow: number; track: number; count: number }>()
-  channelEdges.forEach((list, channelRow) => {
-    list.sort((a, b) => {
-      const fa = nodeMap.get(a.fromId)!
-      const ta = nodeMap.get(a.toId)!
-      const fb = nodeMap.get(b.fromId)!
-      const tb = nodeMap.get(b.toId)!
-      return Math.min(fa.x, ta.x) - Math.min(fb.x, tb.x) || Math.abs(fa.x - ta.x) - Math.abs(fb.x - tb.x)
-    })
-    list.forEach((edge, idx) => {
-      edgeTrackMap.set(edge.id, { channelRow, track: idx, count: list.length })
-    })
-  })
-
   // Partition rows contiguously into phase bands when phases are declared
+  // (MUST run before channel track grouping so channelRow reflects final remapped rows!)
   const phaseRowRange: Array<{ startRow: number; endRow: number }> = []
   if (hasPhases) {
     // Keep merge / fork-end nodes at or after the latest phase reached by their incoming branches
@@ -1059,6 +1030,36 @@ export function layoutActivitySwimlanes(
       nextRow = endRow + 1
     })
   }
+
+  // 3. Channel track grouping (for downward cross-column edges using final remapped rows)
+  const channelEdges = new Map<number, SwimlaneEdge[]>()
+  edges.forEach(edge => {
+    if (edge.outerChannel) return
+    const from = nodeMap.get(edge.fromId)
+    const to = nodeMap.get(edge.toId)
+    if (!from || !to) return
+    if (to.row <= from.row) return
+    if (from.kind === 'fork-start' || to.kind === 'fork-end') return
+    if (from.x === to.x) return
+    const channelRow = edge.kind === 'branch' ? from.row : to.row - 1
+    const list = channelEdges.get(channelRow) || []
+    list.push(edge)
+    channelEdges.set(channelRow, list)
+  })
+
+  const edgeTrackMap = new Map<string, { channelRow: number; track: number; count: number }>()
+  channelEdges.forEach((list, channelRow) => {
+    list.sort((a, b) => {
+      const fa = nodeMap.get(a.fromId)!
+      const ta = nodeMap.get(a.toId)!
+      const fb = nodeMap.get(b.fromId)!
+      const tb = nodeMap.get(b.toId)!
+      return Math.min(fa.x, ta.x) - Math.min(fb.x, tb.x) || Math.abs(fa.x - ta.x) - Math.abs(fb.x - tb.x)
+    })
+    list.forEach((edge, idx) => {
+      edgeTrackMap.set(edge.id, { channelRow, track: idx, count: list.length })
+    })
+  })
 
   // 4. Y-Axis Monotonic Rows
   const maxRow = nodes.length ? Math.max(...nodes.map(n => n.row)) : 0
