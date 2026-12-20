@@ -826,4 +826,51 @@ endfork
     expect(forkStep.value.branches[1].value.children[0].laneId).toBe('lane-0')
     expect(afterFork.laneId).toBe('lane-0')
   })
+
+  it('keeps phases empty and omits phaseId when no phase is declared', () => {
+    const example = stripStartEmptyLines(`
+activityDiagram
+|Client|
+:Action;
+`)
+    parse(example)
+    const ir = db.getDiagramIR()
+    expect(ir.phases).toEqual([])
+    expect(ir.steps[0]).not.toHaveProperty('phaseId')
+  })
+
+  it('parses orthogonal phases independently of swimlanes and restores both across control flow', () => {
+    const example = stripStartEmptyLines(`
+activityDiagram
+|Client|
+|Server|
+== #eef6ff | Intake ==
+== "Fulfillment" ==
+|Client|
+== Intake ==
+:Submit;
+|Server|
+:Validate;
+if (ok?) then (yes)
+  == Fulfillment ==
+  :Ship;
+else (no)
+  :Reject;
+endif
+:After;
+`)
+    parse(example)
+    const ir = db.getDiagramIR()
+    expect(ir.phases).toEqual([
+      { id: 'phase-0', name: 'Intake', color: '#eef6ff' },
+      { id: 'phase-1', name: 'Fulfillment' },
+    ])
+    const [submit, validate, cond, after] = ir.steps
+    expect(submit).toMatchObject({ laneId: 'lane-0', phaseId: 'phase-0' })
+    expect(validate).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-0' })
+    expect(cond).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-0' })
+    expect(cond.value.then.children[0]).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-1' })
+    expect(cond.value.else.children[0]).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-0' })
+    expect(after).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-0' })
+  })
 })

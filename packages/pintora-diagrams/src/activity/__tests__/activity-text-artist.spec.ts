@@ -314,4 +314,35 @@ activityDiagram
     const doneLine = lines.find(l => l.includes('Done'))!
     expect(sendLine.indexOf('Send')).toBeLessThan(doneLine.indexOf('Done'))
   })
+
+  it('renders 2D lane x phase grid in TB without DOM', () => {
+    const code = `
+activityDiagram
+  |Client|
+  |Server|
+  == Intake ==
+  == Fulfillment ==
+  |Client|
+  == Intake ==
+  :Submit;
+  |Server|
+  :Validate;
+  == Fulfillment ==
+  :Ship;
+  end
+`
+    const uni = renderToText(code)
+    expect(uni).toContain('Client')
+    expect(uni).toContain('Server')
+    expect(uni).toContain('Intake')
+    expect(uni).toContain('Fulfillment')
+    expect(uni).toContain('Submit')
+    expect(uni).toContain('Ship')
+
+    const lines = uni.split('\n')
+    const intakeIdx = lines.findIndex(l => l.includes('Intake'))
+    const fulfillIdx = lines.findIndex(l => l.includes('Fulfillment'))
+    expect(intakeIdx).toBeGreaterThan(0)
+    expect(fulfillIdx).toBeGreaterThan(intakeIdx)
+  })
 })

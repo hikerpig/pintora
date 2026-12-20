@@ -572,4 +572,67 @@ describe('activity-artist', () => {
     expect(actionBoxes.length).toBe(3)
     expect(result.graphicIR.width).toBeGreaterThan(result.graphicIR.height)
   })
+
+  it('draws 2D lane x phase grid with aligned phase headers and bands in TB and LR', () => {
+    const tbCode = stripStartEmptyLines(`
+    activityDiagram
+    |Client|
+    |Server|
+    == #eef6ff | Intake ==
+    == Fulfillment ==
+    |Client|
+    == Intake ==
+    :Submit Order;
+    |Server|
+    :Validate;
+    == Fulfillment ==
+    :Pack & Ship;
+    |Client|
+    :Confirm Delivery;
+    end
+    `)
+    const tbResult = testDraw(tbCode)
+    const tbPhases: Array<{ text: string; x: number; y: number }> = []
+    const tbPhaseFills: string[] = []
+    traverseGraphicsIR(tbResult.graphicIR, mark => {
+      if (mark.class === 'activity__phase-title' && mark.type === 'text') {
+        tbPhases.push({ text: mark.attrs.text, x: mark.attrs.x, y: mark.attrs.y })
+      }
+      if (mark.class === 'activity__phase-header' && mark.type === 'rect') {
+        tbPhaseFills.push(mark.attrs.fill)
+      }
+    })
+    expect(tbPhases.map(p => p.text)).toEqual(['Intake', 'Fulfillment'])
+    expect(tbPhaseFills[0]).toBe('#eef6ff')
+    expect(tbPhases[0].y).toBeLessThan(tbPhases[1].y)
+    expect(tbPhases[0].x).toBe(tbPhases[1].x)
+
+    const lrCode = stripStartEmptyLines(`
+    activityDiagram
+    @param {
+      layoutDirection LR
+    }
+    |Client|
+    |Server|
+    == Intake ==
+    == Fulfillment ==
+    |Client|
+    == Intake ==
+    :Submit;
+    |Server|
+    == Fulfillment ==
+    :Ship;
+    end
+    `)
+    const lrResult = testDraw(lrCode)
+    const lrPhases: Array<{ text: string; x: number; y: number }> = []
+    traverseGraphicsIR(lrResult.graphicIR, mark => {
+      if (mark.class === 'activity__phase-title' && mark.type === 'text') {
+        lrPhases.push({ text: mark.attrs.text, x: mark.attrs.x, y: mark.attrs.y })
+      }
+    })
+    expect(lrPhases.map(p => p.text)).toEqual(['Intake', 'Fulfillment'])
+    expect(lrPhases[0].x).toBeLessThan(lrPhases[1].x)
+    expect(lrPhases[0].y).toBe(lrPhases[1].y)
+  })
 })

@@ -33,6 +33,9 @@ export type ActivityConf = BaseFontConfig & {
   swimlaneHeaderBackground: string
   swimlaneTitleColor: string
   swimlaneBackground: string
+  swimlanePhaseBorderColor: string
+  swimlanePhaseHeaderBackground: string
+  swimlanePhaseTitleColor: string
   swimlaneMinWidth: number
   swimlaneWidth: 'auto' | 'same'
   layoutDirection: 'TB' | 'LR'
@@ -69,6 +72,9 @@ export const defaultConfig: ActivityConf = {
   swimlaneHeaderBackground: PALETTE.white,
   swimlaneTitleColor: PALETTE.normalDark,
   swimlaneBackground: 'transparent',
+  swimlanePhaseBorderColor: PALETTE.normalDark,
+  swimlanePhaseHeaderBackground: PALETTE.white,
+  swimlanePhaseTitleColor: PALETTE.normalDark,
   swimlaneMinWidth: 160,
   swimlaneWidth: 'auto',
   layoutDirection: 'TB',
@@ -101,6 +107,9 @@ export const ACTIVITY_PARAM_DIRECTIVE_RULES = {
   swimlaneHeaderBackground: { valueType: 'color' },
   swimlaneTitleColor: { valueType: 'color' },
   swimlaneBackground: { valueType: 'color' },
+  swimlanePhaseBorderColor: { valueType: 'color' },
+  swimlanePhaseHeaderBackground: { valueType: 'color' },
+  swimlanePhaseTitleColor: { valueType: 'color' },
   swimlaneMinWidth: { valueType: 'size' },
   swimlaneWidth: { valueType: 'string' },
   layoutDirection: { valueType: 'string' },
@@ -136,6 +145,9 @@ const configurator = makeConfigurator<ActivityConf>({
       swimlaneHeaderBackground: t.groupBackground || t.background1,
       swimlaneTitleColor: t.textColor,
       swimlaneBackground: t.canvasBackground || t.background1,
+      swimlanePhaseBorderColor: t.secondaryBorderColor || t.primaryBorderColor,
+      swimlanePhaseHeaderBackground: t.secondaryColor || t.groupBackground || t.background1,
+      swimlanePhaseTitleColor: t.textColor,
     }
   },
 })

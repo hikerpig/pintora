@@ -80,7 +80,7 @@ const erArtist: IDiagramArtist<ActivityDiagramIR, ActivityConf> = {
     const fontConfig = getFontConfig(conf)
     // console.log('ir', JSON.stringify(ir, null, 2))
 
-    if (ir.swimlanes && ir.swimlanes.length > 0) {
+    if ((ir.swimlanes && ir.swimlanes.length > 0) || (ir.phases && ir.phases.length > 0)) {
       return drawSwimlaneActivity(ir, conf, fontConfig, opts)
     }
 
@@ -1512,6 +1512,7 @@ function drawSwimlaneActivity(
   const layout = layoutActivitySwimlanes(ir, metrics)
   const rootMark: Group = makeEmptyGroup()
   const laneGroup = makeMark('group', {}, { children: [], class: 'activity__swimlanes' })
+  const phaseGroupLayer = makeMark('group', {}, { children: [], class: 'activity__swimlane-phases' })
   const groupFrameLayer = makeMark('group', {}, { children: [], class: 'activity__swimlane-groups' })
   const edgeGroup = makeMark('group', {}, { children: [], class: 'activity__swimlane-edges' })
   const nodeGroup = makeMark('group', {}, { children: [], class: 'activity__swimlane-nodes' })
@@ -1574,6 +1575,57 @@ function drawSwimlaneActivity(
   bounds.top = 0
   bounds.right = layout.width
   bounds.bottom = layout.height
+
+  // 1b. Draw 2D phase band dividers and headers
+  layout.phases.forEach(pb => {
+    const pGroup = makeMark('group', {}, { children: [], class: 'activity__phase' })
+    const headerRect = makeMark(
+      'rect',
+      {
+        x: pb.headerX,
+        y: pb.headerY,
+        width: pb.headerWidth,
+        height: pb.headerHeight,
+        fill: pb.phase.color || conf.swimlanePhaseHeaderBackground,
+        stroke: conf.swimlanePhaseBorderColor,
+        lineWidth: 1,
+      },
+      { class: 'activity__phase-header' },
+    )
+    const headerDims = calculateTextDimensions(pb.phase.name, headerFont)
+    const headerText = makeMark(
+      'text',
+      {
+        text: pb.phase.name,
+        x: pb.headerX + pb.headerWidth / 2,
+        y: pb.headerY + pb.headerHeight / 2,
+        width: headerDims.width,
+        height: headerDims.height,
+        fill: conf.swimlanePhaseTitleColor,
+        ...headerFont,
+        textAlign: 'center',
+        textBaseline: 'middle',
+      },
+      { class: 'activity__phase-title' },
+    )
+    const bandRect = makeMark(
+      'rect',
+      {
+        x: pb.x,
+        y: pb.y,
+        width: pb.width,
+        height: pb.height,
+        fill: 'none',
+        stroke: conf.swimlanePhaseBorderColor,
+        lineWidth: 1,
+        lineDash: [6, 4],
+      },
+      { class: 'activity__phase-band' },
+    )
+    pGroup.children.push(bandRect, headerRect, headerText)
+    phaseGroupLayer.children.push(pGroup)
+    tryExpandBounds(bounds, calcBound([headerRect, bandRect]))
+  })
 
   layout.groups.forEach(group => {
     const gMark = makeMark('group', {}, { children: [], class: 'activity__group' })
@@ -1827,7 +1879,7 @@ function drawSwimlaneActivity(
 
   layout.nodes.forEach(drawSwimlaneNode)
 
-  rootMark.children.push(laneGroup, groupFrameLayer, edgeGroup, nodeGroup, noteGroup)
+  rootMark.children.push(laneGroup, phaseGroupLayer, groupFrameLayer, edgeGroup, nodeGroup, noteGroup)
 
   const titleMaker = new DiagramTitleMaker({
     title: ir.title,

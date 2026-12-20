@@ -9,6 +9,7 @@ import type {
   ForkBranch,
   Keyword,
   Note,
+  Phase,
   Repeat,
   Step,
   Swimlane,
@@ -28,6 +29,7 @@ export type SwimlaneNode = {
   kind: SwimlaneNodeKind
   label: string
   laneIndex: number
+  phaseIndex: number
   subCol: number
   row: number
   width: number
@@ -90,9 +92,23 @@ export type SwimlaneGroupFrame = {
   nodeIds: string[]
 }
 
+export type SwimlanePhaseBand = {
+  phase: Phase
+  index: number
+  x: number
+  y: number
+  width: number
+  height: number
+  headerX: number
+  headerY: number
+  headerWidth: number
+  headerHeight: number
+}
+
 export type SwimlaneLayoutResult = {
   direction: 'TB' | 'LR'
   columns: SwimlaneColumn[]
+  phases: SwimlanePhaseBand[]
   nodes: SwimlaneNode[]
   nodeMap: Map<string, SwimlaneNode>
   edges: SwimlaneEdge[]
@@ -297,9 +313,13 @@ export function layoutActivitySwimlanes(
         minLaneWidth: inputMetrics.channelTrackStep === 1 ? 7 : 72,
       }
     : inputMetrics
-  const lanes = ir.swimlanes
+  const lanes = ir.swimlanes.length > 0 ? ir.swimlanes : [{ id: 'lane-0', name: '' }]
+  const rawPhases = ir.phases || []
+  const hasPhases = rawPhases.length > 0
   const laneIndexById = new Map<string, number>()
   lanes.forEach((lane, idx) => laneIndexById.set(lane.id, idx))
+  const phaseIndexById = new Map<string, number>()
+  rawPhases.forEach((phase, idx) => phaseIndexById.set(phase.id, idx))
 
   const notesByTarget = new Map<string, Note[]>()
   ir.notes.forEach(note => {
@@ -331,11 +351,17 @@ export function layoutActivitySwimlanes(
     return 0
   }
 
+  const resolvePhaseIndex = (phaseId?: string) => {
+    if (phaseId && phaseIndexById.has(phaseId)) return phaseIndexById.get(phaseId)!
+    return 0
+  }
+
   const addNode = (opts: {
     id: string
     kind: SwimlaneNodeKind
     label: string
     laneIndex: number
+    phaseIndex: number
     subCol: number
     row: number
     keywordLabel?: string
@@ -348,6 +374,7 @@ export function layoutActivitySwimlanes(
       kind: opts.kind,
       label: opts.label,
       laneIndex: opts.laneIndex,
+      phaseIndex: opts.phaseIndex,
       subCol: opts.subCol,
       row: opts.row,
       width: size.width,
@@ -473,6 +500,7 @@ export function layoutActivitySwimlanes(
 
   const buildStep = (step: Step, row: number, laneOffsets: Map<number, number>, groupDepth = 0): BuildResult => {
     const laneIdx = resolveLaneIndex(step.laneId)
+    const phaseIdx = resolvePhaseIndex(step.phaseId)
     const subCol = getSubCol(laneOffsets, laneIdx)
     const visited = new Map<number, number>()
     const nodeIds: string[] = []
@@ -485,6 +513,7 @@ export function layoutActivitySwimlanes(
           kind: 'action',
           label: actionLabel(action),
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row,
         })
@@ -507,6 +536,7 @@ export function layoutActivitySwimlanes(
           label: kw.label,
           keywordLabel: kw.label,
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row,
           terminates,
@@ -528,6 +558,7 @@ export function layoutActivitySwimlanes(
           kind: 'decision',
           label: cond.message,
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row,
         })
@@ -557,6 +588,7 @@ export function layoutActivitySwimlanes(
           kind: 'merge',
           label: '',
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row: mergeRow,
         })
@@ -590,6 +622,7 @@ export function layoutActivitySwimlanes(
           kind: 'decision',
           label: sw.message || 'switch',
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row,
         })
@@ -616,6 +649,7 @@ export function layoutActivitySwimlanes(
           kind: 'merge',
           label: '',
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row: mergeRow,
         })
@@ -649,6 +683,7 @@ export function layoutActivitySwimlanes(
           kind: 'fork-start',
           label: '',
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row,
         })
@@ -675,6 +710,7 @@ export function layoutActivitySwimlanes(
           kind: fork.shouldMerge ? 'merge' : 'fork-end',
           label: '',
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row: endRow,
         })
@@ -710,6 +746,7 @@ export function layoutActivitySwimlanes(
           kind: 'decision',
           label: wh.message,
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row,
         })
@@ -726,6 +763,7 @@ export function layoutActivitySwimlanes(
           kind: 'merge',
           label: '',
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row: endRow,
         })
@@ -760,6 +798,7 @@ export function layoutActivitySwimlanes(
           kind: rep.firstAction ? 'action' : 'merge',
           label: rep.firstAction ? actionLabel(rep.firstAction) : '',
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row,
         })
@@ -776,6 +815,7 @@ export function layoutActivitySwimlanes(
           kind: 'decision',
           label: rep.message,
           laneIndex: laneIdx,
+          phaseIndex: phaseIdx,
           subCol,
           row: endRow,
         })
@@ -887,10 +927,17 @@ export function layoutActivitySwimlanes(
     })
   }
 
-  // Reserve outer left/right gutter if any loop uses outer-channel edges
+  // Reserve outer left/right gutter if any loop uses outer-channel edges, plus phase header gutter when phases exist
+  const isCell = metrics.channelTrackStep === 1
+  const phaseGutterWidth = hasPhases
+    ? snap(
+        Math.max(...rawPhases.map(p => metrics.measureHeader(p.name).width + metrics.lanePadX * 2), isCell ? 12 : 100),
+        metrics,
+      )
+    : 0
   const hasLeftOuter = edges.some(e => e.outerChannel?.side === 'left')
   const hasRightOuter = edges.some(e => e.outerChannel?.side === 'right')
-  const leftMargin = hasLeftOuter ? metrics.outerChannelOffset : 0
+  const leftMargin = phaseGutterWidth + (hasLeftOuter ? metrics.outerChannelOffset : 0)
   const rightMargin = hasRightOuter ? metrics.outerChannelOffset : 0
 
   let cursorX = leftMargin
@@ -969,6 +1016,31 @@ export function layoutActivitySwimlanes(
     })
   })
 
+  // Partition rows contiguously into phase bands when phases are declared
+  const phaseRowRange: Array<{ startRow: number; endRow: number }> = []
+  if (hasPhases) {
+    let nextRow = 0
+    rawPhases.forEach((_phase, pIdx) => {
+      const pNodes = nodes.filter(n => n.phaseIndex === pIdx)
+      if (pNodes.length === 0) {
+        phaseRowRange.push({ startRow: -1, endRow: -1 })
+        return
+      }
+      const uniqueRows = Array.from(new Set(pNodes.map(n => n.row))).sort((a, b) => a - b)
+      const remap = new Map<number, number>()
+      const startRow = nextRow
+      uniqueRows.forEach((oldRow, idx) => {
+        remap.set(oldRow, startRow + idx)
+      })
+      pNodes.forEach(n => {
+        n.row = remap.get(n.row)!
+      })
+      const endRow = startRow + uniqueRows.length - 1
+      phaseRowRange.push({ startRow, endRow })
+      nextRow = endRow + 1
+    })
+  }
+
   // 4. Y-Axis Monotonic Rows
   const maxRow = nodes.length ? Math.max(...nodes.map(n => n.row)) : 0
   const rowHeights = new Array(maxRow + 1).fill(0)
@@ -995,6 +1067,15 @@ export function layoutActivitySwimlanes(
     }
     extraGapAfterRow.set(maxR, Math.max(extraGapAfterRow.get(maxR) || 0, groupPadBottom))
   })
+  // Extra breathing room between consecutive phase bands
+  if (hasPhases) {
+    const phaseGapExtra = isCell ? 2 : 20
+    phaseRowRange.forEach((range, idx) => {
+      if (range.endRow >= 0 && idx < phaseRowRange.length - 1) {
+        extraGapAfterRow.set(range.endRow, Math.max(extraGapAfterRow.get(range.endRow) || 0, phaseGapExtra))
+      }
+    })
+  }
   const rowTops: number[] = []
   const rowBottoms: number[] = []
   let cursorY = contentTop
@@ -1157,6 +1238,38 @@ export function layoutActivitySwimlanes(
   )
   const finalHeight = snap(Math.max(totalHeight, ...groups.map(g => g.y + g.height + metrics.bottomPadding)), metrics)
 
+  // Compute phase bands spanning all columns in canonical TB space
+  const phaseBandPad = isCell ? 1 : 10
+  const phaseBands: SwimlanePhaseBand[] = hasPhases
+    ? rawPhases
+        .map((phase, index) => {
+          const range = phaseRowRange[index]
+          if (!range || range.startRow < 0) return null
+          const bandTop = snap(
+            index === 0 ? headerTop + maxHeaderHeight : rowTops[range.startRow] - phaseBandPad,
+            metrics,
+          )
+          const bandBottom = snap(
+            range.endRow === maxRow ? finalHeight : rowBottoms[range.endRow] + phaseBandPad,
+            metrics,
+          )
+          const bandHeight = Math.max(isCell ? 3 : 28, bandBottom - bandTop)
+          return {
+            phase,
+            index,
+            x: 0,
+            y: bandTop,
+            width: finalWidth,
+            height: bandHeight,
+            headerX: 0,
+            headerY: bandTop,
+            headerWidth: phaseGutterWidth,
+            headerHeight: bandHeight,
+          }
+        })
+        .filter((p): p is SwimlanePhaseBand => Boolean(p))
+    : []
+
   // 7. Transpose canonical TB coordinates to screen-space LR when requested
   if (isLR) {
     const outWidth = finalHeight
@@ -1173,6 +1286,24 @@ export function layoutActivitySwimlanes(
       col.height = oldW
       col.headerWidth = oldHeaderH
       col.headerHeight = oldW
+    })
+    phaseBands.forEach(pb => {
+      const oldX = pb.x
+      const oldY = pb.y
+      const oldW = pb.width
+      const oldH = pb.height
+      const oldHX = pb.headerX
+      const oldHY = pb.headerY
+      const oldHW = pb.headerWidth
+      const oldHH = pb.headerHeight
+      pb.x = oldY
+      pb.y = oldX
+      pb.width = oldH
+      pb.height = oldW
+      pb.headerX = oldHY
+      pb.headerY = oldHX
+      pb.headerWidth = oldHH
+      pb.headerHeight = oldHW
     })
     nodes.forEach(n => {
       const oldX = n.x
@@ -1207,12 +1338,20 @@ export function layoutActivitySwimlanes(
       g.height = oldW
     })
 
-    const lrHeaderRects = columns.map(col => ({
-      x: col.x,
-      y: col.y,
-      w: col.headerWidth,
-      h: col.headerHeight,
-    }))
+    const lrHeaderRects = [
+      ...columns.map(col => ({
+        x: col.x,
+        y: col.y,
+        w: col.headerWidth,
+        h: col.headerHeight,
+      })),
+      ...phaseBands.map(pb => ({
+        x: pb.headerX,
+        y: pb.headerY,
+        w: pb.headerWidth,
+        h: pb.headerHeight,
+      })),
+    ]
     nudgeEdgeLabels({
       edges,
       nodes,
@@ -1225,6 +1364,7 @@ export function layoutActivitySwimlanes(
     return {
       direction: 'LR',
       columns,
+      phases: phaseBands,
       nodes,
       nodeMap,
       edges,
@@ -1243,12 +1383,20 @@ export function layoutActivitySwimlanes(
   })
 
   // 7. Deterministic edge-label nudging to avoid headers, node boxes, and other labels
-  const headerRects = columns.map(col => ({
-    x: col.x,
-    y: headerTop,
-    w: col.width,
-    h: col.headerHeight,
-  }))
+  const headerRects = [
+    ...columns.map(col => ({
+      x: col.x,
+      y: headerTop,
+      w: col.width,
+      h: col.headerHeight,
+    })),
+    ...phaseBands.map(pb => ({
+      x: pb.headerX,
+      y: pb.headerY,
+      w: pb.headerWidth,
+      h: pb.headerHeight,
+    })),
+  ]
   nudgeEdgeLabels({
     edges,
     nodes,
@@ -1261,6 +1409,7 @@ export function layoutActivitySwimlanes(
   return {
     direction: 'TB',
     columns,
+    phases: phaseBands,
     nodes,
     nodeMap,
     edges,

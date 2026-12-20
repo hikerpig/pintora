@@ -64,9 +64,16 @@ describe('cross-theme diagram config mapping', () => {
       expect(conf.swimlaneHeaderBackground).toBe(theme.groupBackground || theme.background1)
       expect(conf.swimlaneTitleColor).toBe(theme.textColor)
       expect(conf.swimlaneBackground).toBe(theme.canvasBackground || theme.background1)
+      expect(conf.swimlanePhaseBorderColor).toBe(theme.secondaryBorderColor || theme.primaryBorderColor)
+      expect(conf.swimlanePhaseHeaderBackground).toBe(
+        theme.secondaryColor || theme.groupBackground || theme.background1,
+      )
+      expect(conf.swimlanePhaseTitleColor).toBe(theme.textColor)
       if (themeName === 'dark' || themeName === 'larkDark') {
         expect(conf.swimlaneBorderColor).not.toBe(PALETTE.normalDark)
         expect(conf.swimlaneTitleColor).not.toBe(PALETTE.normalDark)
+        expect(conf.swimlanePhaseBorderColor).not.toBe(PALETTE.normalDark)
+        expect(conf.swimlanePhaseTitleColor).not.toBe(PALETTE.normalDark)
       }
     }
   })

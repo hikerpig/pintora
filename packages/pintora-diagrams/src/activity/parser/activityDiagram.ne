@@ -34,6 +34,7 @@ let lexer = moo.states({
     NL: MOO_NEWLINE,
     WS: { match: / +/, lineBreaks: false },
     QUOTED_WORD: QUOTED_WORD_REGEXP,
+    PHASE_SEP: /==/,
     PIPE: /\|/,
     COLOR: COLOR_REGEXP,
     SEMICOLON: /;/,
@@ -116,6 +117,7 @@ statement ->
   | noteStatement
   | arrowLabelStatement
   | swimlaneStatement
+  | phaseStatement
   | titleStatement
   | paramStatement _ %NL
   | configStatement _ %NL
@@ -351,8 +353,8 @@ swimlaneStatement ->
     %}
 
 swimlaneColor ->
-    %COLOR %PIPE {% (d) => tv(d[0]).trim() %}
-  | %VALID_TEXT %PIPE {% (d) => tv(d[0]).trim() %}
+    %COLOR %WS:* %PIPE {% (d) => tv(d[0]).trim() %}
+  | %VALID_TEXT %WS:* %PIPE {% (d) => tv(d[0]).trim() %}
 
 swimlaneLabel ->
     %QUOTED_WORD {%
@@ -363,6 +365,18 @@ swimlaneLabel ->
   | words {%
       function(d) {
         return d[0].trim()
+      }
+    %}
+
+phaseStatement ->
+    %PHASE_SEP %WS:* swimlaneColor %WS:* swimlaneLabel %WS:* %PHASE_SEP %WS:* %NL {%
+      function(d) {
+        return { type: 'phase', color: d[2], name: d[4] } as ApplyPart
+      }
+    %}
+  | %PHASE_SEP %WS:* swimlaneLabel %WS:* %PHASE_SEP %WS:* %NL {%
+      function(d) {
+        return { type: 'phase', name: d[2] } as ApplyPart
       }
     %}
 

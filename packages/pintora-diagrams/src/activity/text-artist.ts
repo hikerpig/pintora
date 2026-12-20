@@ -635,6 +635,50 @@ export function toActivitySwimlaneTextDiagramPlan(
     })
   }
 
+  // 2a. Phase band headers and dividers (bg layer) for 2D lane x phase grids
+  layout.phases.forEach((pb, idx) => {
+    const hx = Math.round(pb.headerX)
+    const hy = Math.round(pb.headerY)
+    const hw = Math.max(3, Math.round(pb.headerWidth))
+    const hh = Math.max(3, Math.round(pb.headerHeight))
+    ops.push({
+      type: 'box',
+      x: hx,
+      y: hy,
+      width: hw,
+      height: hh,
+      opaque: false,
+      layer: 'bg',
+    })
+    ops.push({
+      type: 'text',
+      x: Math.round(hx + hw / 2),
+      y: Math.round(hy + hh / 2),
+      text: pb.phase.name,
+      align: 'center',
+      layer: 'bg',
+    })
+    if (idx > 0) {
+      if (layout.direction === 'LR') {
+        ops.push({
+          type: 'line',
+          from: { x: Math.round(pb.x), y: Math.round(pb.y + hh) },
+          to: { x: Math.round(pb.x), y: Math.round(pb.y + pb.height - 1) },
+          stroke: 'dashed',
+          layer: 'bg',
+        })
+      } else {
+        ops.push({
+          type: 'line',
+          from: { x: Math.round(pb.x + hw), y: Math.round(pb.y) },
+          to: { x: Math.round(pb.x + pb.width - 1), y: Math.round(pb.y) },
+          stroke: 'dashed',
+          layer: 'bg',
+        })
+      }
+    }
+  })
+
   // 2b. Group / partition frames spanning lanes (bg layer)
   layout.groups.forEach(group => {
     const left = Math.round(group.x)
@@ -802,7 +846,7 @@ export function toActivitySwimlaneTextDiagramPlan(
 }
 
 export function toActivityTextDiagramPlan(ir: ActivityDiagramIR, config?: Partial<ActivityConf>): TextDiagramPlan {
-  if (ir.swimlanes && ir.swimlanes.length > 0) {
+  if ((ir.swimlanes && ir.swimlanes.length > 0) || (ir.phases && ir.phases.length > 0)) {
     return toActivitySwimlaneTextDiagramPlan(ir, config)
   }
   const notesByTarget = new Map<string, Note[]>()
