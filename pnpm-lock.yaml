@@ -273,8 +273,8 @@ importers:
         specifier: workspace:^0.5.2
         version: link:../test-shared
       '@types/jsdom':
-        specifier: ^28.0.0
-        version: 28.0.0
+        specifier: ^30.0.0
+        version: 30.0.0
       '@types/mime-types':
         specifier: ^3.0.0
         version: 3.0.0
@@ -579,8 +579,8 @@ importers:
         specifier: ^30.0.0
         version: 30.0.0
       '@types/jsdom':
-        specifier: ^28.0.0
-        version: 28.0.0
+        specifier: ^30.0.0
+        version: 30.0.0
       '@types/node':
         specifier: ^18.12.0
         version: 18.18.6
@@ -4029,8 +4029,8 @@ packages:
   '@types/jsdom@21.1.7':
     resolution: {integrity: sha512-yOriVnggzrnQ3a9OKOCxaVuSug3w3/SbOj5i7VwXWZEyUNl3bLF9V3MfxGbZKuwqJOQyRfqXyROBB1CoZLFWzA==}
 
-  '@types/jsdom@28.0.0':
-    resolution: {integrity: sha512-A8TBQQC/xAOojy9kM8E46cqT00sF0h7dWjV8t8BJhUi2rG6JRh7XXQo/oLoENuZIQEpXsxLccLCnknyQd7qssQ==}
+  '@types/jsdom@30.0.0':
+    resolution: {integrity: sha512-uAHGxujGE0cDaKGdK28zgDotFtNA7MKq5DXl8LrfdxdCI8VHcg15oJz+amHTChPNI5JpgEPQWc2xFdrw3em/nQ==}
 
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
@@ -10773,8 +10773,8 @@ packages:
   unbox-primitive@1.0.2:
     resolution: {integrity: sha512-61pPlCD9h51VoreyJ0BReideM3MDKMKnh6+V9L08331ipq6Q8OFXZYiqP6n/tbHx4s5I9uRhcye6BrbkizkBDw==}
 
-  undici-types@7.22.0:
-    resolution: {integrity: sha512-RKZvifiL60xdsIuC80UY0dq8Z7DbJUV8/l2hOVbyZAxBzEeQU4Z58+4ZzJ6WN2Lidi9KzT5EbiGX+PI/UGYuRw==}
+  undici-types@8.14.1:
+    resolution: {integrity: sha512-yzyRonQ9qjBl2nyeY0t5/7K6j54Liqfi7zPRCn+GH1a+sIAUG+PMatjpIeKyZKgphmKmvtl5nX7xa3J6RJMqgQ==}
 
   undici@7.25.0:
     resolution: {integrity: sha512-xXnp4kTyor2Zq+J1FfPI6Eq3ew5h6Vl0F/8d9XU5zZQf1tX9s2Su1/3PiMmUANFULpmksxkClamIZcaUqryHsQ==}
@@ -14694,10 +14694,8 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli-command@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14717,10 +14715,8 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli-doctor@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14763,10 +14759,8 @@ snapshots:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
       yaml: 2.9.0
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli-upload@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14774,10 +14768,8 @@ snapshots:
       fast-glob: 3.3.2
       probe-image-size: 7.5.0
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -15808,12 +15800,12 @@ snapshots:
       '@types/tough-cookie': 4.0.1
       parse5: 7.2.1
 
-  '@types/jsdom@28.0.0':
+  '@types/jsdom@30.0.0':
     dependencies:
       '@types/node': 16.11.39
       '@types/tough-cookie': 4.0.1
-      parse5: 7.2.1
-      undici-types: 7.22.0
+      parse5: 8.0.1
+      undici-types: 8.14.1
 
   '@types/json-schema@7.0.15': {}
 
@@ -23764,7 +23756,7 @@ snapshots:
       has-symbols: 1.1.0
       which-boxed-primitive: 1.0.2
 
-  undici-types@7.22.0: {}
+  undici-types@8.14.1: {}
 
   undici@7.25.0: {}
 
