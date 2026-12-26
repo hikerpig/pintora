@@ -118,6 +118,10 @@ export function measureGraphScene(scene: GraphScene): MeasuredGraphScene {
         headerRows,
       }
     }
+    if (nodeMap.has(node.id)) {
+      const existingIdx = nodes.findIndex(existing => existing.node.id === node.id)
+      if (existingIdx !== -1) nodes.splice(existingIdx, 1)
+    }
     nodes.push(measured)
     nodeMap.set(node.id, measured)
   }

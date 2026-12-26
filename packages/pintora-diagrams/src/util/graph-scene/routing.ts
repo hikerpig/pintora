@@ -1114,8 +1114,10 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
   // Step 4: Re-enclose common ancestor group bounds around internal edge detours
   const getAncestorChain = (nodeId: string): string[] => {
     const chain: string[] = []
+    const visited = new Set<string>([nodeId])
     let cur = measured.nodeMap.get(nodeId)?.node.parentId
-    while (cur) {
+    while (cur && !visited.has(cur)) {
+      visited.add(cur)
       chain.push(cur)
       cur = measured.nodeMap.get(cur)?.node.parentId
     }
