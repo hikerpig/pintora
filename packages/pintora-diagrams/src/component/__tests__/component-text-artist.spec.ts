@@ -108,6 +108,15 @@ componentDiagram
 `
     expect(renderToText(selfParent)).toContain('Foo')
 
+    const selfParentWithEdge = `
+componentDiagram
+  package "Foo" {
+    [Foo]
+  }
+  [Foo] --> [Foo]
+`
+    expect(renderToText(selfParentWithEdge)).toContain('Foo')
+
     const twoStepCycle = `
 componentDiagram
   package "A" {
@@ -119,5 +128,18 @@ componentDiagram
     const cycleText = renderToText(twoStepCycle)
     expect(cycleText).toContain('A')
     expect(cycleText).toContain('B')
+
+    const twoStepCycleWithEdge = `
+componentDiagram
+  package "A" {
+    package "B" {
+      [A]
+    }
+  }
+  [A] --> [B]
+`
+    const cycleEdgeText = renderToText(twoStepCycleWithEdge)
+    expect(cycleEdgeText).toContain('A')
+    expect(cycleEdgeText).toContain('B')
   })
 })

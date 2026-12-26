@@ -98,7 +98,7 @@ function isAncestor(nodeMap: Map<string, MeasuredNode>, ancestorId: string, node
  * Stage 2: Build compound Dagre graph with Note envelopes and group proxy edges, then run Dagre.
  */
 export function solveEnvelopeDagre(measured: MeasuredGraphScene, opts: SolveLayoutOptions): SolvedEnvelopeGraph {
-  const { scene, nodes, nodeMap, notesByTarget, edges } = measured
+  const { scene, nodes: rawNodes, nodeMap: rawNodeMap, notesByTarget, edges } = measured
   const { noteGap, nodesep, edgesep, ranksep } = opts
 
   const g = createLayoutGraph({ multigraph: true, directed: true, compound: true })
@@ -113,6 +113,8 @@ export function solveEnvelopeDagre(measured: MeasuredGraphScene, opts: SolveLayo
   const envelopes = new Map<string, NoteEnvelope>()
   const childrenMap = new Map<string, string[]>()
   const acceptedParent = new Map<string, string>()
+  const nodeMap = new Map(rawNodeMap)
+  let droppedParent = false
 
   for (const m of nodeMap.values()) {
     if (
@@ -124,8 +126,20 @@ export function solveEnvelopeDagre(measured: MeasuredGraphScene, opts: SolveLayo
       const list = childrenMap.get(m.node.parentId) ?? []
       list.push(m.node.id)
       childrenMap.set(m.node.parentId, list)
+    } else if (m.node.parentId !== undefined) {
+      nodeMap.set(m.node.id, { ...m, node: { ...m.node, parentId: undefined } })
+      droppedParent = true
     }
   }
+
+  const sanitizedMeasured: MeasuredGraphScene = droppedParent
+    ? {
+        ...measured,
+        nodes: rawNodes.map(m => nodeMap.get(m.node.id) ?? m),
+        nodeMap,
+      }
+    : measured
+  const { nodes } = sanitizedMeasured
 
   for (const m of nodes) {
     const attached = notesByTarget.get(m.node.id) ?? []
@@ -260,7 +274,7 @@ export function solveEnvelopeDagre(measured: MeasuredGraphScene, opts: SolveLayo
   }
 
   return {
-    measured,
+    measured: sanitizedMeasured,
     graph: g,
     envelopes,
     noteGap,
