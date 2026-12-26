@@ -8,8 +8,8 @@
     "watch": "",
     "serve": "vite preview --port 3001",
     "cypress:open": "cypress open",
-    "local-test:visual": "percy exec -- cypress run",
-    "test:visual": "percy exec -- cypress run --record",
+    "local-test:visual": "percy exec -- cypress run --browser chrome",
+    "test:visual": "percy exec -- cypress run --browser chrome --record",
     "ci:visual": "start-server-and-test serve http://localhost:3001/demo/preview/ local-test:visual"
   },
   "dependencies": {
@@ -23,6 +23,7 @@
     "@codemirror/theme-one-dark": "^6.1.2",
     "@codemirror/tooltip": "^0.19.16",
     "@codemirror/view": "^6.35.3",
+    "@fontsource/source-code-pro": "^6.0.0",
     "@pintora/core": "workspace:*",
     "@pintora/diagrams": "workspace:*",
     "@pintora/renderer": "workspace:*",

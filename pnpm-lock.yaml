@@ -101,6 +101,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.35.3
         version: 6.35.3
+      '@fontsource/source-code-pro':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@pintora/core':
         specifier: workspace:*
         version: link:../packages/pintora-core
@@ -2509,6 +2512,9 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource/source-code-pro@6.0.0':
+    resolution: {integrity: sha512-QTEq7s1cQwias5V37D2IwZGSt0RjEfxbzQAL7hmboYul3DTUSNiCnQFA0OnyIQ+C90QqwjTJOzvT2uKI8hTNMA==}
 
   '@grpc/grpc-js@1.14.7':
     resolution: {integrity: sha512-W4W/fcBMGRVtG6dW2c7cw2mnpS3hvbBd+oQXjh2iYFTZDk1JJmcNqkM5KSaPubQpamlUUurrlb7G1s9NJeERmQ==}
@@ -14020,6 +14026,8 @@ snapshots:
 
   '@exodus/bytes@1.15.0': {}
 
+  '@fontsource/source-code-pro@6.0.0': {}
+
   '@grpc/grpc-js@1.14.7':
     dependencies:
       '@grpc/proto-loader': 0.8.1
@@ -14686,8 +14694,10 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
     transitivePeerDependencies:
+      - bufferutil
       - supports-color
       - typescript
+      - utf-8-validate
 
   '@percy/cli-command@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14707,8 +14717,10 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
     transitivePeerDependencies:
+      - bufferutil
       - supports-color
       - typescript
+      - utf-8-validate
 
   '@percy/cli-doctor@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14751,8 +14763,10 @@ snapshots:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
       yaml: 2.9.0
     transitivePeerDependencies:
+      - bufferutil
       - supports-color
       - typescript
+      - utf-8-validate
 
   '@percy/cli-upload@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14760,8 +14774,10 @@ snapshots:
       fast-glob: 3.3.2
       probe-image-size: 7.5.0
     transitivePeerDependencies:
+      - bufferutil
       - supports-color
       - typescript
+      - utf-8-validate
 
   '@percy/cli@1.33.2(typescript@6.0.3)':
     dependencies:
