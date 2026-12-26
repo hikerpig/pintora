@@ -218,4 +218,188 @@ Second;
     const noteBIdx = lines.findIndex(l => l.includes('Note B'))
     expect(noteBIdx).toBe(noteAIdx + 1)
   })
+
+  it('renders activity swimlanes in unicode and ascii without DOM', () => {
+    expect(typeof (globalThis as any).document).toBe('undefined')
+    const code = `
+activityDiagram
+  |Client|
+  |API Server|
+  |Worker|
+  |Client|
+  start
+  :Submit;
+  |API Server|
+  if (Valid?) then (yes)
+    |Worker|
+    :Process;
+  else (no)
+    |Client|
+    :Reject;
+  endif
+  |Client|
+  end
+`
+    const uni = renderToText(code)
+    expect(uni).toContain('Client')
+    expect(uni).toContain('API Server')
+    expect(uni).toContain('Worker')
+    expect(uni).toContain('Submit')
+    expect(uni).toContain('Valid?')
+    expect(uni).toContain('Process')
+    expect(uni).toContain('Reject')
+
+    // Lane header order from left to right
+    const headerLine = uni
+      .split('\n')
+      .find(l => l.includes('Client') && l.includes('API Server') && l.includes('Worker'))
+    expect(headerLine).toBeTruthy()
+    expect(headerLine!.indexOf('Client')).toBeLessThan(headerLine!.indexOf('API Server'))
+    expect(headerLine!.indexOf('API Server')).toBeLessThan(headerLine!.indexOf('Worker'))
+
+    const asc = renderToText(code, { charset: 'ascii' })
+    expect(asc).toContain('Client')
+    expect(asc).toContain('API Server')
+    expect(asc).toContain('Worker')
+    expect(asc).not.toMatch(/[┌┐└┘─│▼▶]/)
+  })
+
+  it('renders partition frame spanning multiple swimlanes without DOM', () => {
+    const code = `
+activityDiagram
+  |Client|
+  |Server|
+  |Client|
+  start
+  partition "Checkout Flow" {
+    :Submit Cart;
+    |Server|
+    :Charge Card;
+  }
+  |Client|
+  end
+`
+    const uni = renderToText(code)
+    expect(uni).toContain('Checkout Flow')
+    expect(uni).toContain('Submit Cart')
+    expect(uni).toContain('Charge Card')
+    expect(uni).toMatch(/┌╌+Checkout Flow|┌╌ Checkout Flow|Checkout Flow╌+/)
+  })
+
+  it('renders LR horizontal swimlanes with left-side headers and left-to-right flow without DOM', () => {
+    const code = `
+activityDiagram
+  @param {
+    layoutDirection LR
+  }
+  |Client|
+  |Server|
+  |Client|
+  start
+  :Send;
+  |Server|
+  :Handle;
+  |Client|
+  :Done;
+  end
+`
+    const uni = renderToText(code)
+    const lines = uni.split('\n')
+    const clientLineIdx = lines.findIndex(l => l.includes('Client'))
+    const serverLineIdx = lines.findIndex(l => l.includes('Server'))
+    expect(clientLineIdx).toBeGreaterThanOrEqual(0)
+    expect(serverLineIdx).toBeGreaterThan(clientLineIdx)
+
+    const sendLine = lines.find(l => l.includes('Send'))!
+    const doneLine = lines.find(l => l.includes('Done'))!
+    expect(sendLine.indexOf('Send')).toBeLessThan(doneLine.indexOf('Done'))
+  })
+
+  it('renders 2D lane x phase grid in TB without DOM', () => {
+    const code = `
+activityDiagram
+  |Client|
+  |Server|
+  == Intake ==
+  == Fulfillment ==
+  |Client|
+  == Intake ==
+  :Submit;
+  |Server|
+  :Validate;
+  == Fulfillment ==
+  :Ship;
+  end
+`
+    const uni = renderToText(code)
+    expect(uni).toContain('Client')
+    expect(uni).toContain('Server')
+    expect(uni).toContain('Intake')
+    expect(uni).toContain('Fulfillment')
+    expect(uni).toContain('Submit')
+    expect(uni).toContain('Ship')
+
+    const lines = uni.split('\n')
+    const intakeIdx = lines.findIndex(l => l.includes('Intake'))
+    const fulfillIdx = lines.findIndex(l => l.includes('Fulfillment'))
+    expect(intakeIdx).toBeGreaterThan(0)
+    expect(fulfillIdx).toBeGreaterThan(intakeIdx)
+  })
+
+  it('connects consecutive same-lane actions in LR and preserves repeat deny labels and notes in swimlane ASCII', () => {
+    const lrCode = `
+activityDiagram
+  @param {
+    layoutDirection LR
+  }
+  |Client|
+  :First;
+  :Second;
+`
+    const lrText = renderToText(lrCode)
+    expect(lrText).toContain('First')
+    expect(lrText).toContain('Second')
+    expect(lrText).toMatch(/[─-]+▶/)
+
+    const fullCode = `
+activityDiagram
+  |Client|
+  |Server|
+  == Intake ==
+  == Review ==
+  |Client|
+  == Intake ==
+  start
+  while (retry?) is (yes)
+    |Server|
+    :Attempt;
+    note right: retry note
+  endwhile (no)
+  repeat :Prepare;
+    :Poll;
+    note right: poll note
+  repeatwhile (more?) is (again) not (done)
+  if (check?) then (ok)
+    == Review ==
+    :Review Step;
+  else (skip)
+  endif
+  :After If;
+  fork
+    :Branch A;
+  forkagain
+    |Server|
+    :Branch B;
+    kill
+  endmerge
+  end
+`
+    const uni = renderToText(fullCode)
+    expect(uni).toContain('retry note')
+    expect(uni).toContain('poll note')
+    expect(uni).toContain('done')
+    expect(uni).toContain('again')
+    expect(uni).toContain('Review Step')
+    expect(uni).toContain('(x) kill')
+  })
 })

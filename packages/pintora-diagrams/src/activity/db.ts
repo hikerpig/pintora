@@ -92,11 +92,25 @@ export type ArrowLabel = {
   target?: string
 }
 
+export type Swimlane = {
+  id: string
+  name: string
+  color?: string
+}
+
+export type Phase = {
+  id: string
+  name: string
+  color?: string
+}
+
 type StepValue = Action | Condition | While | Repeat | Keyword | AGroup | Switch | Case | Fork | ForkBranch | ArrowLabel
 
 export type Step<T extends StepValue = StepValue> = {
   type: string
   parentId?: string
+  laneId?: string
+  phaseId?: string
   value: T
 }
 
@@ -104,6 +118,8 @@ export type ActivityDiagramIR = BaseDiagramIR & {
   steps: Step[]
   notes: Note[]
   arrowLabels: ArrowLabel[]
+  swimlanes: Swimlane[]
+  phases: Phase[]
 }
 
 export type ApplyPart =
@@ -172,6 +188,16 @@ export type ApplyPart =
       text: string
     }
   | {
+      type: 'swimlane'
+      name: string
+      color?: string
+    }
+  | {
+      type: 'phase'
+      name: string
+      color?: string
+    }
+  | {
       type: 'fork'
       branches: ApplyPart[]
       shouldMerge: boolean
@@ -192,7 +218,43 @@ class ActivityDb extends BaseDb {
   protected steps: Step[] = []
   protected notes: Note[] = []
   protected arrowLabels: ArrowLabel[] = []
+  protected swimlanes: Swimlane[] = []
+  protected swimlaneMap = new Map<string, Swimlane>()
+  protected currentLaneId?: string
+  protected phases: Phase[] = []
+  protected phaseMap = new Map<string, Phase>()
+  protected currentPhaseId?: string
   protected idCounter = makeIdCounter()
+
+  protected ensureSwimlane(name: string, color?: string): Swimlane {
+    const existing = this.swimlaneMap.get(name)
+    if (existing) {
+      return existing
+    }
+    const lane: Swimlane = {
+      id: `lane-${this.swimlanes.length}`,
+      name,
+      ...(color ? { color } : {}),
+    }
+    this.swimlanes.push(lane)
+    this.swimlaneMap.set(name, lane)
+    return lane
+  }
+
+  protected ensurePhase(name: string, color?: string): Phase {
+    const existing = this.phaseMap.get(name)
+    if (existing) {
+      return existing
+    }
+    const phase: Phase = {
+      id: `phase-${this.phases.length}`,
+      name,
+      ...(color ? { color } : {}),
+    }
+    this.phases.push(phase)
+    this.phaseMap.set(name, phase)
+    return phase
+  }
 
   protected makeId() {
     // we will have to set a prefix to the number, otherwise g._children[k] object will have order issue
@@ -219,7 +281,19 @@ class ActivityDb extends BaseDb {
     if (!part) return
     // console.log('[activity] apply', part)
     let step: Step
+    const entryLaneId = this.currentLaneId
+    const entryPhaseId = this.currentPhaseId
     switch (part.type) {
+      case 'swimlane': {
+        const lane = this.ensureSwimlane(part.name, part.color)
+        this.currentLaneId = lane.id
+        return undefined as any
+      }
+      case 'phase': {
+        const phase = this.ensurePhase(part.name, part.color)
+        this.currentPhaseId = phase.id
+        return undefined as any
+      }
       case 'addAction':
         {
           const action = { ...part.action, id: this.makeId() }
@@ -229,6 +303,10 @@ class ActivityDb extends BaseDb {
       case 'condition':
         {
           const id = this.makeId()
+          const savedLaneId = this.currentLaneId
+          const savedPhaseId = this.currentPhaseId
+          this.currentLaneId = savedLaneId
+          this.currentPhaseId = savedPhaseId
           const thenResult = this.apply(part.then.children, true, { ...state, parentId: id })
           const condition: Condition = {
             id,
@@ -239,18 +317,26 @@ class ActivityDb extends BaseDb {
             },
           }
           if (part.else) {
+            this.currentLaneId = savedLaneId
+            this.currentPhaseId = savedPhaseId
             const elseResult = this.apply(part.else.children, true, { ...state, parentId: id })
             condition.else = {
               label: part.else.label,
               children: elseResult,
             }
           }
+          this.currentLaneId = savedLaneId
+          this.currentPhaseId = savedPhaseId
           step = { type: 'condition', value: condition }
         }
         break
       case 'while': {
         const id = this.makeId()
+        const savedLaneId = this.currentLaneId
+        const savedPhaseId = this.currentPhaseId
         const loopResult = this.apply(part.children, true, { ...state, parentId: id })
+        this.currentLaneId = savedLaneId
+        this.currentPhaseId = savedPhaseId
         const whileSentence: While = {
           id,
           message: part.message,
@@ -263,7 +349,11 @@ class ActivityDb extends BaseDb {
       }
       case 'repeat': {
         const id = this.makeId()
+        const savedLaneId = this.currentLaneId
+        const savedPhaseId = this.currentPhaseId
         const loopResult = this.apply(part.children, true, { ...state, parentId: id })
+        this.currentLaneId = savedLaneId
+        this.currentPhaseId = savedPhaseId
         const sentence: Repeat = {
           id,
           message: part.message,
@@ -277,7 +367,11 @@ class ActivityDb extends BaseDb {
       }
       case 'switch': {
         const id = this.makeId()
+        const savedLaneId = this.currentLaneId
+        const savedPhaseId = this.currentPhaseId
         const cases = this.apply(part.children, true, { ...state, parentId: id })
+        this.currentLaneId = savedLaneId
+        this.currentPhaseId = savedPhaseId
         const switchSentence: Switch = {
           id,
           message: part.message,
@@ -288,7 +382,11 @@ class ActivityDb extends BaseDb {
       }
       case 'case': {
         const id = this.makeId()
+        const savedLaneId = this.currentLaneId
+        const savedPhaseId = this.currentPhaseId
         const children = this.apply(part.children, true, { ...state, parentId: id })
+        this.currentLaneId = savedLaneId
+        this.currentPhaseId = savedPhaseId
         const caseClause: Case = {
           id,
           confirmLabel: part.confirmLabel,
@@ -299,7 +397,11 @@ class ActivityDb extends BaseDb {
       }
       case 'fork': {
         const id = this.makeId()
+        const savedLaneId = this.currentLaneId
+        const savedPhaseId = this.currentPhaseId
         const branches = this.apply(part.branches, true, { ...state, parentId: id })
+        this.currentLaneId = savedLaneId
+        this.currentPhaseId = savedPhaseId
         const forkSentence: Fork = {
           id,
           shouldMerge: part.shouldMerge,
@@ -310,7 +412,11 @@ class ActivityDb extends BaseDb {
       }
       case 'forkBranch': {
         const id = this.makeId()
+        const savedLaneId = this.currentLaneId
+        const savedPhaseId = this.currentPhaseId
         const children = this.apply(part.children, true, { ...state, parentId: id })
+        this.currentLaneId = savedLaneId
+        this.currentPhaseId = savedPhaseId
         const forkBranch: ForkBranch = {
           id,
           children,
@@ -324,7 +430,11 @@ class ActivityDb extends BaseDb {
       }
       case 'group': {
         const id = this.makeId()
+        const savedLaneId = this.currentLaneId
+        const savedPhaseId = this.currentPhaseId
         const childrenResult = this.apply(part.children, true, { ...state, parentId: id })
+        this.currentLaneId = savedLaneId
+        this.currentPhaseId = savedPhaseId
         step = { type: 'group', value: { id, ...part, children: childrenResult } }
         break
       }
@@ -370,6 +480,12 @@ class ActivityDb extends BaseDb {
     }
     if (step) {
       step.parentId = state.parentId
+      if (entryLaneId) {
+        step.laneId = entryLaneId
+      }
+      if (entryPhaseId) {
+        step.phaseId = entryPhaseId
+      }
     }
     return step as any
   }
@@ -379,6 +495,8 @@ class ActivityDb extends BaseDb {
       steps: this.steps,
       notes: this.notes,
       arrowLabels: this.arrowLabels,
+      swimlanes: this.swimlanes,
+      phases: this.phases,
       ...this.getBaseDiagramIR(),
     }
   }
@@ -388,6 +506,13 @@ class ActivityDb extends BaseDb {
     this.idCounter.reset()
     this.steps = []
     this.notes = []
+    this.arrowLabels = []
+    this.swimlanes = []
+    this.swimlaneMap.clear()
+    this.currentLaneId = undefined
+    this.phases = []
+    this.phaseMap.clear()
+    this.currentPhaseId = undefined
   }
 }
 

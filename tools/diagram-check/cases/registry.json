@@ -196,6 +196,51 @@
       }
     },
     {
+      "id": "activity.swimlanes-01",
+      "diagram_type": "activity",
+      "title": "Activity swimlanes with cross-lane decision and orthogonal routing",
+      "input_file": "activity/swimlanes-01.pintora",
+      "tags": ["ascii", "swimlane", "decision"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "activity.swimlanes-lr-01",
+      "diagram_type": "activity",
+      "title": "Activity horizontal LR swimlanes with left-side headers",
+      "input_file": "activity/swimlanes-lr-01.pintora",
+      "tags": ["ascii", "swimlane", "lr"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
+      "id": "activity.swimlanes-grid-01",
+      "diagram_type": "activity",
+      "title": "Activity 2D lane x phase grid",
+      "input_file": "activity/swimlanes-grid-01.pintora",
+      "tags": ["ascii", "swimlane", "phase", "grid"],
+      "checks": ["ascii-structure", "plan-invariants"],
+      "escalation_policy": {
+        "capture_browser_on": ["suspicious", "fail"]
+      },
+      "golden": {
+        "require_svg": false,
+        "require_browser_png": false
+      }
+    },
+    {
       "id": "mindmap.bidirectional-cjk-01",
       "diagram_type": "mindmap",
       "title": "Mindmap bidirectional CJK and emoji layout",

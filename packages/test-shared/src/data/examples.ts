@@ -257,6 +257,41 @@ end
   `),
 }
 
+const activitySwimlaneExample: DiagramExample = {
+  name: 'Activity Swimlanes',
+  description: 'Sample for activityDiagram with swimlanes and phases',
+  code: stripStartEmptyLines(`
+activityDiagram
+title: Activity Swimlanes Example
+|Client|
+|#e8f4ff|API Server|
+|Worker|
+== Intake ==
+== Fulfillment ==
+|Client|
+== Intake ==
+start
+:Submit Order;
+|API Server|
+if (valid ?) then (yes)
+  partition "Order Processing" {
+    == Fulfillment ==
+    |Worker|
+    :Charge Payment;
+    |API Server|
+    :Dispatch Shipment;
+  }
+else (no)
+  |Client|
+  :Show Validation Error;
+endif
+|Client|
+== Fulfillment ==
+:Receive Confirmation;
+end
+  `),
+}
+
 export const mindmapExample: DiagramExample = {
   name: 'Mind Map',
   description: 'Sample for a mindmap',
@@ -378,6 +413,7 @@ export const EXAMPLES = {
   erLarge: erLargeExample,
   component: componentExample,
   activity: activityExample,
+  activitySwimlane: activitySwimlaneExample,
   mindmap: mindmapExample,
   gantt: ganttExample,
   dot: dotExample,
