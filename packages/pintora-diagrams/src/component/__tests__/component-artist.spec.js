@@ -73,6 +73,73 @@ describe('component-artist', () => {
     expect(lineMarks[0].attrs.path.length).toBeGreaterThan(0)
   })
 
+  it('should not crash on a non-empty group self-edge in polyline, curved, and ortho modes', () => {
+    for (const edgeType of ['polyline', 'curved', 'ortho']) {
+      const code = `
+        componentDiagram
+        @param edgeType ${edgeType}
+        package "Foo" {
+          [Bar]
+        }
+        [Foo] --> [Foo]
+      `
+      const result = testDraw(code)
+      expect(result).toBeTruthy()
+      const lineMarks = result.graphicIR.mark.children
+        .filter(child => child.type === 'group')
+        .flatMap(group => group.children || [])
+        .filter(child => child.class === 'component__rel-line')
+      expect(lineMarks.length).toBe(1)
+      expect(lineMarks[0].attrs.path.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('should not crash when a component shares the same name as an enclosing package (self-parenting or parent cycle)', () => {
+    const selfParentCode = `
+      componentDiagram
+      package "Foo" {
+        [Foo]
+      }
+      [Foo] --> [Foo]
+    `
+    expect(testDraw(selfParentCode)).toBeTruthy()
+
+    const twoStepCycleCode = `
+      componentDiagram
+      package "A" {
+        package "B" {
+          [A]
+        }
+      }
+    `
+    expect(testDraw(twoStepCycleCode)).toBeTruthy()
+  })
+
+  it('does not leak stale state across consecutive runs or after a parse error', () => {
+    const invalidCode = 'componentDiagram package "Foo" { [Bar] } [Bar] --> [Foo]'
+    expect(() => testDraw(invalidCode)).toThrow()
+
+    const childToParentCode = `
+      componentDiagram
+      package "Foo" {
+        [Bar]
+      }
+      [Bar] --> [Foo]
+    `
+    const firstValid = testDraw(childToParentCode)
+    expect(Object.keys(firstValid.diagramIR.components)).toEqual(['Bar'])
+    expect(Object.keys(firstValid.diagramIR.groups)).toEqual(['Foo'])
+
+    const nextCode = `
+      componentDiagram
+      [Alpha] --> [Beta]
+    `
+    const secondValid = testDraw(nextCode)
+    expect(Object.keys(secondValid.diagramIR.components)).toEqual(['Alpha', 'Beta'])
+    expect(Object.keys(secondValid.diagramIR.groups)).toEqual([])
+    expect(secondValid.diagramIR.relationships).toHaveLength(1)
+  })
+
   describe('empty groups', () => {
     function findNonFiniteNumbers(value, path = 'graphicIR', found = []) {
       if (typeof value === 'number') {

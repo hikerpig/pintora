@@ -71,6 +71,18 @@ function computeNoteEnvelope(m: MeasuredNode, attached: MeasuredNote[], noteGap:
   }
 }
 
+function wouldCreateParentCycle(parentOf: Map<string, string>, childId: string, parentId: string): boolean {
+  if (childId === parentId) return true
+  let curr: string | undefined = parentId
+  const seen = new Set<string>()
+  while (curr && !seen.has(curr)) {
+    if (curr === childId) return true
+    seen.add(curr)
+    curr = parentOf.get(curr)
+  }
+  return false
+}
+
 function isAncestor(nodeMap: Map<string, MeasuredNode>, ancestorId: string, nodeId: string): boolean {
   let curr = nodeMap.get(nodeId)?.node.parentId
   const visited = new Set<string>()
@@ -100,9 +112,15 @@ export function solveEnvelopeDagre(measured: MeasuredGraphScene, opts: SolveLayo
 
   const envelopes = new Map<string, NoteEnvelope>()
   const childrenMap = new Map<string, string[]>()
+  const acceptedParent = new Map<string, string>()
 
-  for (const m of nodes) {
-    if (m.node.parentId && nodeMap.has(m.node.parentId)) {
+  for (const m of nodeMap.values()) {
+    if (
+      m.node.parentId &&
+      nodeMap.has(m.node.parentId) &&
+      !wouldCreateParentCycle(acceptedParent, m.node.id, m.node.parentId)
+    ) {
+      acceptedParent.set(m.node.id, m.node.parentId)
       const list = childrenMap.get(m.node.parentId) ?? []
       list.push(m.node.id)
       childrenMap.set(m.node.parentId, list)
@@ -133,10 +151,8 @@ export function solveEnvelopeDagre(measured: MeasuredGraphScene, opts: SolveLayo
     }
   }
 
-  for (const m of nodes) {
-    if (m.node.parentId && nodeMap.has(m.node.parentId)) {
-      g.setParent(m.node.id, m.node.parentId)
-    }
+  for (const [childId, parentId] of acceptedParent.entries()) {
+    g.setParent(childId, parentId)
   }
 
   function firstLeafDescendant(groupId: string, visited = new Set<string>()): string | undefined {
@@ -281,7 +297,7 @@ export function expandGroupsBottomUp(
   const groupNodes = nodes.filter(m => m.node.kind === 'group').sort((a, b) => depthOf(b.node.id) - depthOf(a.node.id))
 
   for (const gm of groupNodes) {
-    const directChildren = nodes.filter(c => c.node.parentId === gm.node.id)
+    const directChildren = nodes.filter(c => c.node.parentId === gm.node.id && c.node.id !== gm.node.id)
     if (directChildren.length === 0) continue
 
     let minL = Infinity
