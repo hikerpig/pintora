@@ -126,8 +126,8 @@ importers:
         specifier: ^2.10.0
         version: 2.10.1(react-redux@9.0.4(@types/react@18.0.12)(react@18.2.0)(redux@5.0.1))(react@18.2.0)
       browser-fs-access:
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.40.0
+        version: 0.40.0
       classnames:
         specifier: ^2.3.2
         version: 2.3.2
@@ -4818,8 +4818,8 @@ packages:
   brotli@1.3.3:
     resolution: {integrity: sha512-oTKjJdShmDuGW94SyyaoQvAjf30dZaHnjJ8uAF+u2/vGJkJbJPJAT1gDiOJP5v1Zb6f9KEyW/1HpuaWIXtGHPg==}
 
-  browser-fs-access@0.38.0:
-    resolution: {integrity: sha512-JveqW2w6pEZqFEEfMgCszXzYpE89dG+nPsmOdcs741mFFAROeL+iqjGEpR07RI+s0YY0EFr+4KnOoACprJTpOw==}
+  browser-fs-access@0.40.0:
+    resolution: {integrity: sha512-mIrVftnX78E+NdvAsZO2H8yB1ejPS26TeLc09zPxne6hbnSeEwwKFYpinR8l2eEZD7aTBh17hyJW2A9hVnZ2wQ==}
 
   browserslist@4.28.1:
     resolution: {integrity: sha512-ZC5Bd0LgJXgwGqUknZY/vkUQ04r8NXnJZ3yYi4vDmSiZmC/pdSN0NbNRPxZpbtO4uAfDUAFffO8IZoM3Gj8IkA==}
@@ -14694,10 +14694,8 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli-command@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14717,10 +14715,8 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli-doctor@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14763,10 +14759,8 @@ snapshots:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
       yaml: 2.9.0
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli-upload@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14774,10 +14768,8 @@ snapshots:
       fast-glob: 3.3.2
       probe-image-size: 7.5.0
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -16687,7 +16679,7 @@ snapshots:
     dependencies:
       base64-js: 1.5.1
 
-  browser-fs-access@0.38.0: {}
+  browser-fs-access@0.40.0: {}
 
   browserslist@4.28.1:
     dependencies:
