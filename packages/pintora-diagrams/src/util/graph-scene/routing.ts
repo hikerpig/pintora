@@ -57,37 +57,39 @@ function outwardVector(wall: Wall): GridPoint {
   }
 }
 
-function chooseWalls(
-  sourceBox: GridBox,
-  targetBox: GridBox,
-  direction: 'TB' | 'BT' | 'LR' | 'RL',
-): { sourceWall: Wall; targetWall: Wall } {
-  const isHorizontal = direction === 'LR' || direction === 'RL'
+type WallPair = { sourceWall: Wall; targetWall: Wall }
 
-  const targetBelow = targetBox.top > sourceBox.bottom
-  const targetAbove = targetBox.bottom < sourceBox.top
-  const targetRight = targetBox.left > sourceBox.right
-  const targetLeft = targetBox.right < sourceBox.left
+const RIGHT_TO_LEFT: WallPair = { sourceWall: 'right', targetWall: 'left' }
+const LEFT_TO_RIGHT: WallPair = { sourceWall: 'left', targetWall: 'right' }
+const BOTTOM_TO_TOP: WallPair = { sourceWall: 'bottom', targetWall: 'top' }
+const TOP_TO_BOTTOM: WallPair = { sourceWall: 'top', targetWall: 'bottom' }
 
-  if (isHorizontal) {
-    if (targetRight) return { sourceWall: 'right', targetWall: 'left' }
-    if (targetLeft) return { sourceWall: 'left', targetWall: 'right' }
-    if (targetBelow) return { sourceWall: 'bottom', targetWall: 'top' }
-    if (targetAbove) return { sourceWall: 'top', targetWall: 'bottom' }
-  } else {
-    if (targetBelow) return { sourceWall: 'bottom', targetWall: 'top' }
-    if (targetAbove) return { sourceWall: 'top', targetWall: 'bottom' }
-    if (targetRight) return { sourceWall: 'right', targetWall: 'left' }
-    if (targetLeft) return { sourceWall: 'left', targetWall: 'right' }
-  }
-
-  // Fallback for overlapping / nested boxes (e.g. ancestor <-> descendant)
+function fallbackWallPair(sourceBox: GridBox, targetBox: GridBox): WallPair {
   const dx = targetBox.centerX - sourceBox.centerX
   const dy = targetBox.centerY - sourceBox.centerY
-  if (Math.abs(dx) >= Math.abs(dy)) {
-    return dx >= 0 ? { sourceWall: 'right', targetWall: 'left' } : { sourceWall: 'left', targetWall: 'right' }
+  const preferHorizontal = Math.abs(dx) >= Math.abs(dy)
+  if (preferHorizontal && dx >= 0) return RIGHT_TO_LEFT
+  if (preferHorizontal) return LEFT_TO_RIGHT
+  if (dy >= 0) return BOTTOM_TO_TOP
+  return TOP_TO_BOTTOM
+}
+
+function chooseWalls(sourceBox: GridBox, targetBox: GridBox, direction: 'TB' | 'BT' | 'LR' | 'RL'): WallPair {
+  let horiz: WallPair | undefined = undefined
+  if (targetBox.left > sourceBox.right) horiz = RIGHT_TO_LEFT
+  else if (targetBox.right < sourceBox.left) horiz = LEFT_TO_RIGHT
+
+  let vert: WallPair | undefined = undefined
+  if (targetBox.top > sourceBox.bottom) vert = BOTTOM_TO_TOP
+  else if (targetBox.bottom < sourceBox.top) vert = TOP_TO_BOTTOM
+
+  let primary = vert
+  let secondary = horiz
+  if (direction === 'LR' || direction === 'RL') {
+    primary = horiz
+    secondary = vert
   }
-  return dy >= 0 ? { sourceWall: 'bottom', targetWall: 'top' } : { sourceWall: 'top', targetWall: 'bottom' }
+  return primary ?? secondary ?? fallbackWallPair(sourceBox, targetBox)
 }
 
 function wallPortPoint(box: GridBox, wall: Wall, slot: number): GridPoint {
@@ -1114,8 +1116,10 @@ export function routeSceneEdges(unpacked: UnpackedBoxScene): RoutedGraphScene {
   // Step 4: Re-enclose common ancestor group bounds around internal edge detours
   const getAncestorChain = (nodeId: string): string[] => {
     const chain: string[] = []
+    const visited = new Set<string>([nodeId])
     let cur = measured.nodeMap.get(nodeId)?.node.parentId
-    while (cur) {
+    while (cur && !visited.has(cur)) {
+      visited.add(cur)
       chain.push(cur)
       cur = measured.nodeMap.get(cur)?.node.parentId
     }

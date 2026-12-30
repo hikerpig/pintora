@@ -28,6 +28,17 @@ export type ActivityConf = BaseFontConfig & {
 
   labelTextColor: string
   labelBackground: string
+
+  swimlaneBorderColor: string
+  swimlaneHeaderBackground: string
+  swimlaneTitleColor: string
+  swimlaneBackground: string
+  swimlanePhaseBorderColor: string
+  swimlanePhaseHeaderBackground: string
+  swimlanePhaseTitleColor: string
+  swimlaneMinWidth: number
+  swimlaneWidth: 'auto' | 'same'
+  layoutDirection: 'TB' | 'LR'
 }
 
 export const defaultConfig: ActivityConf = {
@@ -56,6 +67,17 @@ export const defaultConfig: ActivityConf = {
 
   labelTextColor: PALETTE.normalDark,
   labelBackground: PALETTE.white,
+
+  swimlaneBorderColor: PALETTE.normalDark,
+  swimlaneHeaderBackground: PALETTE.white,
+  swimlaneTitleColor: PALETTE.normalDark,
+  swimlaneBackground: 'transparent',
+  swimlanePhaseBorderColor: PALETTE.normalDark,
+  swimlanePhaseHeaderBackground: PALETTE.white,
+  swimlanePhaseTitleColor: PALETTE.normalDark,
+  swimlaneMinWidth: 160,
+  swimlaneWidth: 'auto',
+  layoutDirection: 'TB',
 } as const
 
 export const ACTIVITY_PARAM_DIRECTIVE_RULES = {
@@ -80,6 +102,17 @@ export const ACTIVITY_PARAM_DIRECTIVE_RULES = {
 
   labelBackground: { valueType: 'color' },
   labelTextColor: { valueType: 'color' },
+
+  swimlaneBorderColor: { valueType: 'color' },
+  swimlaneHeaderBackground: { valueType: 'color' },
+  swimlaneTitleColor: { valueType: 'color' },
+  swimlaneBackground: { valueType: 'color' },
+  swimlanePhaseBorderColor: { valueType: 'color' },
+  swimlanePhaseHeaderBackground: { valueType: 'color' },
+  swimlanePhaseTitleColor: { valueType: 'color' },
+  swimlaneMinWidth: { valueType: 'size' },
+  swimlaneWidth: { valueType: 'string' },
+  layoutDirection: { valueType: 'string' },
 } as const
 
 export const configKey = 'activity'
@@ -88,7 +121,13 @@ const configurator = makeConfigurator<ActivityConf>({
   defaultConfig,
   configKey,
   getConfigFromParamDirectives(configParams) {
-    return interpreteConfigs(ACTIVITY_PARAM_DIRECTIVE_RULES, configParams)
+    const out = interpreteConfigs(ACTIVITY_PARAM_DIRECTIVE_RULES, configParams)
+    const { swimlaneWidth, layoutDirection, ...rest } = out
+    return {
+      ...rest,
+      ...(swimlaneWidth === 'auto' || swimlaneWidth === 'same' ? { swimlaneWidth } : {}),
+      ...(layoutDirection === 'TB' || layoutDirection === 'LR' ? { layoutDirection } : {}),
+    } as Partial<ActivityConf>
   },
   getConfigFromTheme(t) {
     return {
@@ -102,6 +141,13 @@ const configurator = makeConfigurator<ActivityConf>({
       noteTextColor: t.noteTextColor || t.textColor,
       labelBackground: t.canvasBackground || t.background1,
       labelTextColor: t.textColor,
+      swimlaneBorderColor: t.primaryBorderColor,
+      swimlaneHeaderBackground: t.groupBackground || t.background1,
+      swimlaneTitleColor: t.textColor,
+      swimlaneBackground: t.canvasBackground || t.background1,
+      swimlanePhaseBorderColor: t.secondaryBorderColor || t.primaryBorderColor,
+      swimlanePhaseHeaderBackground: t.secondaryColor || t.groupBackground || t.background1,
+      swimlanePhaseTitleColor: t.textColor,
     }
   },
 })

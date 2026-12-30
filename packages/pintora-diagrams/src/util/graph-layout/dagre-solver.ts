@@ -70,6 +70,18 @@ function computeContinuousNoteEnvelope(node: LayoutNodeInput, attached: LayoutAt
   }
 }
 
+function wouldCreateParentCycle(parentOf: Map<string, string>, childId: string, parentId: string): boolean {
+  if (childId === parentId) return true
+  let curr: string | undefined = parentId
+  const seen = new Set<string>()
+  while (curr !== undefined && !seen.has(curr)) {
+    if (curr === childId) return true
+    seen.add(curr)
+    curr = parentOf.get(curr)
+  }
+  return false
+}
+
 function isAncestor(nodeMap: Map<string, LayoutNodeInput>, ancestorId: string, nodeId: string): boolean {
   let curr = nodeMap.get(nodeId)?.parentId
   const seen = new Set<string>()
@@ -101,13 +113,22 @@ export class DagreGraphLayoutSolver implements GraphLayoutSolver {
     for (const n of input.nodes) {
       nodeMap.set(n.id, n)
     }
-    for (const n of input.nodes) {
-      if (n.parentId !== undefined && nodeMap.has(n.parentId)) {
+    const acceptedParent = new Map<string, string>()
+    for (const n of nodeMap.values()) {
+      if (
+        n.parentId !== undefined &&
+        nodeMap.has(n.parentId) &&
+        !wouldCreateParentCycle(acceptedParent, n.id, n.parentId)
+      ) {
+        acceptedParent.set(n.id, n.parentId)
         const list = childrenMap.get(n.parentId) ?? []
         list.push(n.id)
         childrenMap.set(n.parentId, list)
+      } else if (n.parentId !== undefined) {
+        nodeMap.set(n.id, { ...n, parentId: undefined })
       }
     }
+    const sanitizedNodes = Array.from(nodeMap.values())
 
     const notes = (input.notes ?? []).filter(nt => nodeMap.has(nt.targetId))
     const notesByTargetInput = new Map<string, LayoutAttachedNoteInput[]>()
@@ -229,10 +250,8 @@ export class DagreGraphLayoutSolver implements GraphLayoutSolver {
     }
 
     if (hasCompound) {
-      for (const n of input.nodes) {
-        if (n.parentId !== undefined && nodeMap.has(n.parentId)) {
-          g.setParent(n.id, n.parentId)
-        }
+      for (const [childId, parentId] of acceptedParent.entries()) {
+        g.setParent(childId, parentId)
       }
     }
 
@@ -251,10 +270,18 @@ export class DagreGraphLayoutSolver implements GraphLayoutSolver {
     }
 
     const skippedPolylineHierarchyEdges: LayoutEdgeInput[] = []
+    const skippedPolylineCompoundSelfEdgeIds = new Set<string>()
     const dummySplitMap = new Map<string, { dummyId: string; startName: string; endName: string }>()
 
     for (const edge of input.edges) {
       if (!nodeMap.has(edge.from) || !nodeMap.has(edge.to)) continue
+
+      // Compound self-edge (non-empty group -> itself) crashes Dagre in polyline mode; defer it for manual loop routing
+      if (!isOrtho && hasCompound && edge.from === edge.to && (childrenMap.get(edge.from)?.length ?? 0) > 0) {
+        skippedPolylineHierarchyEdges.push(edge)
+        skippedPolylineCompoundSelfEdgeIds.add(edge.id)
+        continue
+      }
 
       // Ancestor <-> Descendant edges cannot be inserted directly into Dagre compound graph without cycles
       const fromAncOfTo = hasCompound && isAncestor(nodeMap, edge.from, edge.to)
@@ -334,7 +361,7 @@ export class DagreGraphLayoutSolver implements GraphLayoutSolver {
           if (edge.labelpos !== undefined) edgeOpts.labelpos = edge.labelpos
           g.setEdge(edge.from, edge.to, edgeOpts, edge.id)
 
-          if (input.polylineGroupProxy === 'first-child') {
+          if (input.polylineGroupProxy === 'first-child' && edge.from !== edge.to) {
             const fromNode = nodeMap.get(edge.from)!
             const toNode = nodeMap.get(edge.to)!
             const toKids = childrenMap.get(edge.to) ?? []
@@ -479,7 +506,7 @@ export class DagreGraphLayoutSolver implements GraphLayoutSolver {
       n => n.kind === 'group' && n.padding && (n.padding.left > 0 || n.padding.right > 0),
     )
     if (isOrtho || hasExplicitGroupPadding) {
-      expandPositionedGroupsBottomUp(input.nodes, nodeMap, nodeBoxes, noteBoxes, notesByTargetIds, {
+      expandPositionedGroupsBottomUp(sanitizedNodes, nodeMap, nodeBoxes, noteBoxes, notesByTargetIds, {
         preserveExistingBounds: !isOrtho && !hasExplicitGroupPadding,
       })
     }
@@ -554,6 +581,23 @@ export class DagreGraphLayoutSolver implements GraphLayoutSolver {
         const toInput = nodeMap.get(edge.to)
         if (!fromBox || !toBox || !fromInput || !toInput) continue
 
+        if (edge.from === edge.to) {
+          const offsetY = Math.min(16, Math.max(6, fromBox.height * 0.2))
+          const loopX = fromBox.right + 28
+          const startPoint: Point = { x: fromBox.right, y: fromBox.y - offsetY }
+          const endPoint: Point = { x: fromBox.right, y: fromBox.y + offsetY }
+          const pts: Point[] = [startPoint, { x: loopX, y: startPoint.y }, { x: loopX, y: endPoint.y }, endPoint]
+          positionedEdges.set(edge.id, {
+            id: edge.id,
+            points: pts,
+            sourceSide: 'E',
+            targetSide: 'E',
+            sourceNormalRad: portSideNormalRad('E'),
+            targetNormalRad: portSideNormalRad('E'),
+          })
+          continue
+        }
+
         let startPoint: Point
         let endPoint: Point
         if (toInput.kind === 'group') {
@@ -582,7 +626,16 @@ export class DagreGraphLayoutSolver implements GraphLayoutSolver {
       }
     }
 
-    const bounds = this.computeBounds(input, nodeMap, nodeBoxes, noteBoxes, positionedEdges, g, isOrtho)
+    const bounds = this.computeBounds(
+      input,
+      nodeMap,
+      nodeBoxes,
+      noteBoxes,
+      positionedEdges,
+      g,
+      isOrtho,
+      skippedPolylineCompoundSelfEdgeIds,
+    )
 
     return {
       bounds,
@@ -600,6 +653,7 @@ export class DagreGraphLayoutSolver implements GraphLayoutSolver {
     edges: Map<string, PositionedEdge>,
     g: ReturnType<typeof createLayoutGraph>,
     isOrtho: boolean,
+    skippedSelfEdgeIds?: Set<string>,
   ): Bounds {
     let left = 0
     let top = 0
@@ -629,6 +683,18 @@ export class DagreGraphLayoutSolver implements GraphLayoutSolver {
         top = Math.min(top, nb.top)
         right = Math.max(right, nb.right)
         bottom = Math.max(bottom, nb.bottom)
+      }
+      if (skippedSelfEdgeIds && skippedSelfEdgeIds.size > 0) {
+        for (const edgeId of skippedSelfEdgeIds) {
+          const edge = edges.get(edgeId)
+          if (!edge) continue
+          for (const pt of edge.points) {
+            left = Math.min(left, pt.x)
+            top = Math.min(top, pt.y)
+            right = Math.max(right, pt.x)
+            bottom = Math.max(bottom, pt.y)
+          }
+        }
       }
       return {
         left,

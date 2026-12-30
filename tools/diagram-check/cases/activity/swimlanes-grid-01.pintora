@@ -1,0 +1,16 @@
+activityDiagram
+title: Order Lifecycle Grid
+|Client|
+|Server|
+== #eef6ff | Intake ==
+== Fulfillment ==
+|Client|
+== Intake ==
+:Submit Order;
+|Server|
+:Validate;
+== Fulfillment ==
+:Ship Order;
+|Client|
+:Confirm;
+end

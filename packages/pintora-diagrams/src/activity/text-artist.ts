@@ -1,5 +1,8 @@
 import { stringCellWidth } from '@pintora/core'
 import { measureTextDiagramOps, translateTextDiagramOps } from '../util/text-diagram'
+import { getConf } from './config'
+import { layoutActivitySwimlanes } from './swimlane-layout'
+type SwimlaneLayoutMetrics = import('./swimlane-layout').SwimlaneLayoutMetrics
 
 type IDiagramTextArtist<IR, C> = import('@pintora/core').IDiagramTextArtist<IR, C>
 type TextArtistOptions = import('@pintora/core').TextArtistOptions
@@ -480,7 +483,396 @@ function attachNotes(block: ActivityTextBlock, notes: Note[], placement: string 
   }
 }
 
-export function toActivityTextDiagramPlan(ir: ActivityDiagramIR): TextDiagramPlan {
+export function toActivitySwimlaneTextDiagramPlan(
+  ir: ActivityDiagramIR,
+  config?: Partial<ActivityConf>,
+): TextDiagramPlan {
+  const conf = getConf(ir, config)
+  const direction = conf.layoutDirection || 'TB'
+  const titleOffset = ir.title ? 2 : 0
+  const metrics: SwimlaneLayoutMetrics = {
+    direction,
+    measureNode(kind, label, keywordLabel) {
+      if (kind === 'action') {
+        const lines = label.split(/\r?\n/)
+        const maxW = lines.reduce((m, l) => Math.max(m, stringCellWidth(l)), 0)
+        return {
+          width: Math.max(MIN_BOX_WIDTH, maxW + 4),
+          height: Math.max(BOX_HEIGHT, lines.length + 2),
+        }
+      }
+      if (kind === 'decision') {
+        const text = label.trim()
+        return {
+          width: Math.max(MIN_BOX_WIDTH, stringCellWidth(text) + 6),
+          height: BOX_HEIGHT,
+        }
+      }
+      if (kind === 'merge') {
+        return { width: 3, height: 1 }
+      }
+      if (kind === 'keyword') {
+        const kw = keywordLabel || label
+        const text =
+          kw === 'start'
+            ? '(*) start'
+            : kw === 'end' || kw === 'stop'
+            ? `(o) ${kw}`
+            : kw === 'kill' || kw === 'detach'
+            ? `(x) ${kw}`
+            : kw
+        return { width: Math.max(MIN_BOX_WIDTH, stringCellWidth(text)), height: 1 }
+      }
+      if (kind === 'fork-start' || kind === 'fork-end') {
+        return { width: MIN_BOX_WIDTH, height: 1 }
+      }
+      return { width: MIN_BOX_WIDTH, height: BOX_HEIGHT }
+    },
+    measureHeader(name) {
+      const lines = name.split(/\r?\n/)
+      const maxW = lines.reduce((m, l) => Math.max(m, stringCellWidth(l)), 0)
+      return { width: maxW + 4, height: Math.max(3, lines.length + 2) }
+    },
+    measureLabel(text) {
+      return { width: stringCellWidth(text), height: 1 }
+    },
+    headerHeight: 3,
+    lanePadX: 2,
+    subColGap: 4,
+    rowGap: 3,
+    channelTrackStep: 1,
+    minLaneWidth: 12,
+    laneWidthMode: config?.swimlaneWidth || 'auto',
+    forkBarPad: 2,
+    outerChannelOffset: 6,
+    topPadding: titleOffset,
+    bottomPadding: 2,
+  }
+
+  const layout = layoutActivitySwimlanes(ir, metrics)
+  const ops: TextDiagramOp[] = []
+
+  // 1. Title
+  if (ir.title) {
+    ops.push(v2Text(Math.floor(layout.width / 2), 0, ir.title, 'center', 'overlay'))
+  }
+
+  // 2. Swimlane header boxes and lane dividers (bg layer)
+  const headerTop = layout.headerTop
+  const headerHeight = layout.columns[0]?.headerHeight ?? 3
+  const laneBottom = layout.height - 1
+
+  if (layout.direction === 'LR') {
+    const laneRight = layout.width - 1
+    layout.columns.forEach((col, idx) => {
+      const top = Math.round(col.y)
+      const h = Math.max(3, Math.round(col.headerHeight))
+      const hw = Math.max(3, Math.round(col.headerWidth))
+      const headerLines = col.lane.name.split(/\r?\n/)
+      ops.push({
+        type: 'box',
+        x: Math.round(col.x),
+        y: top,
+        width: hw,
+        height: h,
+        opaque: false,
+        layer: 'bg',
+      })
+      headerLines.forEach((line, lineIdx) => {
+        ops.push({
+          type: 'text',
+          x: Math.round(col.x + hw / 2),
+          y: Math.round(top + h / 2 - (headerLines.length - 1) / 2 + lineIdx),
+          text: line,
+          align: 'center',
+          layer: 'bg',
+        })
+      })
+      if (idx > 0) {
+        ops.push({
+          type: 'line',
+          from: { x: Math.round(col.x + hw), y: top },
+          to: { x: laneRight, y: top },
+          stroke: 'dashed',
+          layer: 'bg',
+        })
+      }
+    })
+  } else {
+    layout.columns.forEach((col, idx) => {
+      const left = Math.round(col.x)
+      const right = Math.round(col.x + col.width - 1)
+      const headerLines = col.lane.name.split(/\r?\n/)
+      ops.push({
+        type: 'box',
+        x: left,
+        y: headerTop,
+        width: Math.max(3, right - left + 1),
+        height: headerHeight,
+        opaque: false,
+        layer: 'bg',
+      })
+      headerLines.forEach((line, lineIdx) => {
+        ops.push({
+          type: 'text',
+          x: Math.floor((left + right) / 2),
+          y: headerTop + 1 + lineIdx,
+          text: line,
+          align: 'center',
+          layer: 'bg',
+        })
+      })
+      // Vertical lane divider between adjacent columns
+      if (idx > 0) {
+        ops.push({
+          type: 'line',
+          from: { x: left, y: headerTop + headerHeight },
+          to: { x: left, y: laneBottom },
+          stroke: 'dashed',
+          layer: 'bg',
+        })
+      }
+    })
+  }
+
+  // 2a. Phase band headers and dividers (bg layer) for 2D lane x phase grids
+  layout.phases.forEach((pb, idx) => {
+    const hx = Math.round(pb.headerX)
+    const hy = Math.round(pb.headerY)
+    const hw = Math.max(3, Math.round(pb.headerWidth))
+    const hh = Math.max(3, Math.round(pb.headerHeight))
+    ops.push({
+      type: 'box',
+      x: hx,
+      y: hy,
+      width: hw,
+      height: hh,
+      opaque: false,
+      layer: 'bg',
+    })
+    ops.push({
+      type: 'text',
+      x: Math.round(hx + hw / 2),
+      y: Math.round(hy + hh / 2),
+      text: pb.phase.name,
+      align: 'center',
+      layer: 'bg',
+    })
+    if (idx > 0) {
+      if (layout.direction === 'LR') {
+        ops.push({
+          type: 'line',
+          from: { x: Math.round(pb.x), y: Math.round(pb.y + hh) },
+          to: { x: Math.round(pb.x), y: Math.round(pb.y + pb.height - 1) },
+          stroke: 'dashed',
+          layer: 'bg',
+        })
+      } else {
+        ops.push({
+          type: 'line',
+          from: { x: Math.round(pb.x + hw), y: Math.round(pb.y) },
+          to: { x: Math.round(pb.x + pb.width - 1), y: Math.round(pb.y) },
+          stroke: 'dashed',
+          layer: 'bg',
+        })
+      }
+    }
+  })
+
+  // 2b. Group / partition frames spanning lanes (bg layer)
+  layout.groups.forEach(group => {
+    const left = Math.round(group.x)
+    const top = Math.round(group.y)
+    const minW = Math.max(Math.round(group.width), stringCellWidth(group.label) + 4)
+    const height = Math.max(3, Math.round(group.height))
+    ops.push({
+      type: 'box',
+      x: left,
+      y: top,
+      width: minW,
+      height,
+      stroke: 'dashed',
+      opaque: false,
+      layer: 'bg',
+    })
+    ops.push({
+      type: 'text',
+      x: left + 2,
+      y: top,
+      text: group.label,
+      align: 'left',
+      layer: 'overlay',
+    })
+  })
+
+  // 3. Orthogonal edges
+  layout.edges.forEach(edge => {
+    if (edge.points.length < 2) return
+    const targetNode = layout.nodeMap.get(edge.toId)
+    for (let i = 0; i < edge.points.length - 1; i++) {
+      let from = { x: Math.round(edge.points[i].x), y: Math.round(edge.points[i].y) }
+      let to = { x: Math.round(edge.points[i + 1].x), y: Math.round(edge.points[i + 1].y) }
+      const isLast = i === edge.points.length - 2
+      // Pull terminal arrow back by 1 cell so it sits strictly outside the target node glyph/border
+      if (isLast && targetNode && targetNode.kind !== 'fork-end') {
+        if (from.x === to.x && to.y > from.y) {
+          to = { x: to.x, y: to.y - 1 }
+        } else if (from.x === to.x && to.y < from.y) {
+          to = { x: to.x, y: to.y + 1 }
+        } else if (from.y === to.y && to.x > from.x) {
+          to = { x: to.x - 1, y: to.y }
+        } else if (from.y === to.y && to.x < from.x) {
+          to = { x: to.x + 1, y: to.y }
+        }
+      }
+      if (from.x === to.x && from.y === to.y) continue
+      // Skip degenerate downward start that would sit on the bottom border row of a box/decision (TB only)
+      if (i === 0 && layout.direction === 'TB') {
+        const sourceNode = layout.nodeMap.get(edge.fromId)
+        if (sourceNode && (sourceNode.kind === 'action' || sourceNode.kind === 'decision')) {
+          const sourceBottom = Math.round(sourceNode.y - sourceNode.height / 2) + Math.round(sourceNode.height) - 1
+          if (from.y <= sourceBottom && to.y > from.y && from.x === to.x) {
+            from = { x: from.x, y: sourceBottom + 1 }
+          }
+        }
+      }
+      if (from.x === to.x && from.y === to.y) continue
+      // Avoid overwriting a horizontal bend on the bottom border row of a source box (TB only)
+      if (i === 0 && layout.direction === 'TB' && from.y === to.y) {
+        const sourceNode = layout.nodeMap.get(edge.fromId)
+        if (sourceNode && (sourceNode.kind === 'action' || sourceNode.kind === 'decision')) {
+          const sourceBottom = Math.round(sourceNode.y - sourceNode.height / 2) + Math.round(sourceNode.height) - 1
+          if (from.y <= sourceBottom) {
+            continue
+          }
+        }
+      }
+      ops.push(v2Line(from, to, isLast ? { endMarker: 'arrow' } : {}))
+    }
+    if (edge.label && edge.labelPoint) {
+      ops.push(v2Text(Math.round(edge.labelPoint.x) + 1, Math.round(edge.labelPoint.y), edge.label, 'left', 'overlay'))
+    }
+  })
+
+  // 4. Nodes
+  layout.nodes.forEach(node => {
+    const cx = Math.round(node.x)
+    const cy = Math.round(node.y)
+    const left = Math.round(node.x - node.width / 2)
+    const top = Math.round(node.y - node.height / 2)
+
+    switch (node.kind) {
+      case 'action': {
+        const lines = node.label.split(/\r?\n/)
+        ops.push({
+          type: 'box',
+          x: left,
+          y: top,
+          width: Math.round(node.width),
+          height: Math.round(node.height),
+          opaque: true,
+          layer: 'node',
+        })
+        lines.forEach((line, idx) => {
+          ops.push(v2Text(cx, top + 1 + idx, line, 'center', 'node'))
+        })
+        break
+      }
+      case 'decision': {
+        ops.push({
+          type: 'box',
+          x: left,
+          y: top,
+          width: Math.round(node.width),
+          height: Math.round(node.height),
+          cornerStyle: 'sloped',
+          opaque: true,
+          layer: 'node',
+        })
+        ops.push(v2Text(cx, top + 1, node.label.trim(), 'center', 'node'))
+        break
+      }
+      case 'merge': {
+        ops.push(v2Text(cx, cy, '<>', 'center', 'node'))
+        break
+      }
+      case 'keyword': {
+        const kw = node.keywordLabel || node.label
+        const text =
+          kw === 'start'
+            ? '(*) start'
+            : kw === 'end' || kw === 'stop'
+            ? `(o) ${kw}`
+            : kw === 'kill' || kw === 'detach'
+            ? `(x) ${kw}`
+            : kw
+        ops.push(v2Text(cx, cy, text, 'center', 'node'))
+        break
+      }
+      case 'fork-start':
+      case 'fork-end': {
+        if (layout.direction === 'LR') {
+          const barTop = Math.round(node.barTop ?? top)
+          const barBottom = Math.round(node.barBottom ?? top + node.height - 1)
+          ops.push({
+            type: 'line',
+            from: { x: cx, y: barTop },
+            to: { x: cx, y: barBottom },
+            stroke: 'heavy',
+            layer: 'node',
+          })
+          break
+        }
+        const barLeft = Math.round(node.barLeft ?? left)
+        const barRight = Math.round(node.barRight ?? left + node.width - 1)
+        ops.push({
+          type: 'line',
+          from: { x: barLeft, y: cy },
+          to: { x: barRight, y: cy },
+          stroke: 'heavy',
+          layer: 'node',
+        })
+        break
+      }
+    }
+
+    // Attached notes in swimlane ASCII mode
+    node.notes.forEach((note, idx) => {
+      const noteLines = note.text.split(/\r?\n/)
+      const maxNoteW = noteLines.reduce((m, l) => Math.max(m, stringCellWidth(l)), 0)
+      const noteW = Math.max(MIN_BOX_WIDTH, maxNoteW + 4)
+      const noteH = Math.max(BOX_HEIGHT, noteLines.length + 2)
+      const gap = 2
+      const noteX = note.placement === 'left' ? Math.max(0, left - noteW - gap) : left + Math.round(node.width) + gap
+      const noteY = Math.max(0, top + idx * (noteH + 1))
+      ops.push({
+        type: 'box',
+        x: noteX,
+        y: noteY,
+        width: noteW,
+        height: noteH,
+        stroke: 'dashed',
+        opaque: true,
+        layer: 'overlay',
+      })
+      noteLines.forEach((line, lineIdx) => {
+        ops.push(v2Text(noteX + Math.floor(noteW / 2), noteY + 1 + lineIdx, line, 'center', 'overlay'))
+      })
+    })
+  })
+
+  const size = measureTextDiagramOps(ops, layout.width)
+  return {
+    width: size.width,
+    height: size.height,
+    ops,
+  }
+}
+
+export function toActivityTextDiagramPlan(ir: ActivityDiagramIR, config?: Partial<ActivityConf>): TextDiagramPlan {
+  if ((ir.swimlanes && ir.swimlanes.length > 0) || (ir.phases && ir.phases.length > 0)) {
+    return toActivitySwimlaneTextDiagramPlan(ir, config)
+  }
   const notesByTarget = new Map<string, Note[]>()
   ir.notes.forEach(note => {
     if (!note.target) return
@@ -561,8 +953,8 @@ export function toActivityTextDiagramPlan(ir: ActivityDiagramIR): TextDiagramPla
 }
 
 export const activityTextArtist: IDiagramTextArtist<ActivityDiagramIR, ActivityConf> = {
-  drawText(ir: ActivityDiagramIR, _config?: ActivityConf, _opts?: TextArtistOptions): TextDiagramPlan {
-    return toActivityTextDiagramPlan(ir)
+  drawText(ir: ActivityDiagramIR, config?: ActivityConf, _opts?: TextArtistOptions): TextDiagramPlan {
+    return toActivityTextDiagramPlan(ir, config)
   },
 }
 

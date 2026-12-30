@@ -722,4 +722,173 @@ repeatwhile (data available) is (yes) not (no)
     const ir = db.getDiagramIR()
     expect(ir.steps[0].value.message).toEqual('for (var i = 0; i <= n; i++)')
   })
+
+  it('keeps swimlanes empty and omits laneId for diagrams without swimlanes', () => {
+    const example = stripStartEmptyLines(`
+activityDiagram
+start
+:Only action;
+end
+`)
+    parse(example)
+    const ir = db.getDiagramIR()
+    expect(ir.swimlanes).toEqual([])
+    expect(ir.steps[0]).not.toHaveProperty('laneId')
+    expect(ir.steps[1]).not.toHaveProperty('laneId')
+  })
+
+  it('can parse plain, quoted, and colored swimlanes preserving first color and order', () => {
+    const example = stripStartEmptyLines(`
+activityDiagram
+|Client|
+|#ffeedd|API Server|
+|"Payment | Gateway"|
+|lightblue|Audit|
+|Client|
+start
+:Send request;
+|#000000|API Server|
+:Handle request;
+|Team #1|
+:Review;
+end
+`)
+    parse(example)
+    const ir = db.getDiagramIR()
+    expect(ir.swimlanes).toEqual([
+      { id: 'lane-0', name: 'Client' },
+      { id: 'lane-1', name: 'API Server', color: '#ffeedd' },
+      { id: 'lane-2', name: 'Payment | Gateway' },
+      { id: 'lane-3', name: 'Audit', color: 'lightblue' },
+      { id: 'lane-4', name: 'Team #1' },
+    ])
+    expect(ir.steps[0].laneId).toBe('lane-0')
+    expect(ir.steps[1].laneId).toBe('lane-0')
+    expect(ir.steps[2].laneId).toBe('lane-1')
+    expect(ir.steps[3].laneId).toBe('lane-4')
+    expect(ir.steps[4].laneId).toBe('lane-4')
+  })
+
+  it('inherits and restores lane across control-flow blocks without sibling leakage', () => {
+    const example = stripStartEmptyLines(`
+activityDiagram
+|Client|
+:Start;
+if (ok?) then (yes)
+  |Server|
+  :Process;
+else (no)
+  :Retry;
+endif
+:After if;
+switch (kind)
+case (a)
+  |Worker|
+  :Job A;
+case (b)
+  :Job B;
+endswitch
+:After switch;
+while (more?) is (yes)
+  |Server|
+  :Loop step;
+endwhile (no)
+:After while;
+fork
+  |Server|
+  :Parallel 1;
+forkagain
+  :Parallel 2;
+endfork
+:After fork;
+`)
+    parse(example)
+    const ir = db.getDiagramIR()
+    const [startAction, ifStep, afterIf, switchStep, afterSwitch, whileStep, afterWhile, forkStep, afterFork] = ir.steps
+
+    expect(startAction.laneId).toBe('lane-0')
+    expect(ifStep.laneId).toBe('lane-0')
+    expect(ifStep.value.then.children[0].laneId).toBe('lane-1')
+    expect(ifStep.value.else.children[0].laneId).toBe('lane-0')
+    expect(afterIf.laneId).toBe('lane-0')
+
+    expect(switchStep.laneId).toBe('lane-0')
+    expect(switchStep.value.children[0].value.children[0].laneId).toBe('lane-2')
+    expect(switchStep.value.children[1].value.children[0].laneId).toBe('lane-0')
+    expect(afterSwitch.laneId).toBe('lane-0')
+
+    expect(whileStep.laneId).toBe('lane-0')
+    expect(whileStep.value.children[0].laneId).toBe('lane-1')
+    expect(afterWhile.laneId).toBe('lane-0')
+
+    expect(forkStep.laneId).toBe('lane-0')
+    expect(forkStep.value.branches[0].value.children[0].laneId).toBe('lane-1')
+    expect(forkStep.value.branches[1].value.children[0].laneId).toBe('lane-0')
+    expect(afterFork.laneId).toBe('lane-0')
+  })
+
+  it('keeps phases empty and omits phaseId when no phase is declared', () => {
+    const example = stripStartEmptyLines(`
+activityDiagram
+|Client|
+:Action;
+`)
+    parse(example)
+    const ir = db.getDiagramIR()
+    expect(ir.phases).toEqual([])
+    expect(ir.steps[0]).not.toHaveProperty('phaseId')
+  })
+
+  it('parses orthogonal phases independently of swimlanes and restores both across control flow', () => {
+    const example = stripStartEmptyLines(`
+activityDiagram
+|Client|
+|Server|
+== #eef6ff | Intake ==
+== "Fulfillment" ==
+|Client|
+== Intake ==
+:Submit;
+|Server|
+:Validate;
+if (ok?) then (yes)
+  == Fulfillment ==
+  :Ship;
+else (no)
+  :Reject;
+endif
+:After;
+`)
+    parse(example)
+    const ir = db.getDiagramIR()
+    expect(ir.phases).toEqual([
+      { id: 'phase-0', name: 'Intake', color: '#eef6ff' },
+      { id: 'phase-1', name: 'Fulfillment' },
+    ])
+    const [submit, validate, cond, after] = ir.steps
+    expect(submit).toMatchObject({ laneId: 'lane-0', phaseId: 'phase-0' })
+    expect(validate).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-0' })
+    expect(cond).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-0' })
+    expect(cond.value.then.children[0]).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-1' })
+    expect(cond.value.else.children[0]).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-0' })
+    expect(after).toMatchObject({ laneId: 'lane-1', phaseId: 'phase-0' })
+  })
+
+  it('preserves == and | characters inside ordinary activity text and conditions', () => {
+    const example = stripStartEmptyLines(`
+activityDiagram
+if (a == b) then (yes)
+  :Read a | b;
+else (no)
+  :Keep x == y;
+endif
+`)
+    parse(example)
+    const ir = db.getDiagramIR()
+    expect(ir.swimlanes).toEqual([])
+    expect(ir.phases).toEqual([])
+    expect(ir.steps[0].value.message).toBe('a == b')
+    expect(ir.steps[0].value.then.children[0].value.message).toBe('Read a | b')
+    expect(ir.steps[0].value.else.children[0].value.message).toBe('Keep x == y')
+  })
 })

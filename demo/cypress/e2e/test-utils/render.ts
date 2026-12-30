@@ -30,6 +30,18 @@ export function makeSnapshotCases(items: SnapshotCaseItem[]) {
         })
       }
 
+      cy.document({ log: false }).then(async doc => {
+        if (doc.fonts?.ready) {
+          await doc.fonts.ready
+        }
+        const win = doc.defaultView
+        if (win?.requestAnimationFrame) {
+          await new Promise<void>(resolve =>
+            win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve())),
+          )
+        }
+      })
+
       cy.percySnapshot()
     })
   })

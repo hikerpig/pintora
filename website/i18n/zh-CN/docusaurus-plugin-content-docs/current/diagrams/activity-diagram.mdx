@@ -226,6 +226,110 @@ activityDiagram
   end
 ```
 
+## 泳道（Swimlanes）
+
+使用 `|泳道名|` 语法切换当前泳道（参考 PlantUML 的命令式泳道切换风格）。
+
+- 泳道名包含空格、特殊字符或 `|` 时，可以使用引号包裹：`|"Payment | Gateway"|`。
+- 首次声明时可指定表头颜色（支持 `#hex` 十六进制色和具名色）：`|#e8f4ff|API Server|` 或 `|lightblue|Audit|`。后续再次 `|泳道名|` 只切换泳道，不会覆盖首次设置的颜色。
+- 顶部连续的泳道声明行用于预先指定泳道顺序；否则按首次出现的顺序排列。
+- 进入 `if`/`else`、`switch`/`case`、`while`、`repeat`、`fork`、`group`/`partition` 时会继承当前泳道。分支内部可以自由切换泳道而不影响兄弟分支，代码块结束后默认恢复进入前的泳道。
+
+```pintora play
+activityDiagram
+  title: Order Processing Swimlanes
+  |Client|
+  |#e8f4ff|API Server|
+  |Worker|
+  |Client|
+  start
+  :Submit Order;
+  |API Server|
+  if (Valid?) then (yes)
+    |Worker|
+    :Process Async;
+  else (no)
+    |Client|
+    :Show Error;
+  endif
+  |Client|
+  :Done;
+  end
+```
+
+### 横向泳道（`LR`）
+
+通过 `@param` 设置 `layoutDirection LR`，泳道将按水平行堆叠（表头在左侧），流程从左到右推进（默认为 `TB`）。
+
+```pintora play
+activityDiagram
+  @param {
+    layoutDirection LR
+  }
+  |Client|
+  |API Server|
+  |Client|
+  start
+  :Send Request;
+  |API Server|
+  :Process Request;
+  |Client|
+  :Receive Response;
+  end
+```
+
+### 阶段（二维 泳道 × 阶段 网格）
+
+使用 `== 阶段名 ==`（或 `== "带引号阶段名" ==`，支持可选颜色 `== #eef6ff | Intake ==`）将活动组织到与泳道正交的阶段带中。当前阶段与当前泳道彼此独立，并且在控制流块及兄弟分支间各自保存和恢复。
+
+在 `TB` 模式下，泳道为纵向列、阶段为横向带（表头在左侧）；在 `LR` 模式下，泳道为横向行、阶段为纵向带（表头在顶部）。
+
+```pintora play
+activityDiagram
+  title: Activity Swimlanes Example
+  |Client|
+  |#e8f4ff|API Server|
+  |Worker|
+  == Intake ==
+  == Fulfillment ==
+  |Client|
+  == Intake ==
+  start
+  :Submit Order;
+  |API Server|
+  if (valid ?) then (yes)
+    partition "Order Processing" {
+      == Fulfillment ==
+      |Worker|
+      :Charge Payment;
+      |API Server|
+      :Dispatch Shipment;
+    }
+  else (no)
+    |Client|
+    :Show Validation Error;
+  endif
+  |Client|
+  == Fulfillment ==
+  :Receive Confirmation;
+  end
+```
+
+### 泳道配置项
+
+| 配置项 | 类型 | 默认值 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `layoutDirection` | `'TB' \| 'LR'` | `'TB'` | 泳道布局方向（`TB` 纵向列或 `LR` 横向行）。 |
+| `swimlaneWidth` | `'auto' \| 'same'` | `'auto'` | 各泳道按内容自适应宽度，或统一采用最宽泳道宽度。 |
+| `swimlaneMinWidth` | `number` | `160` | 最小泳道宽度（像素，`TB`）。 |
+| `swimlaneBorderColor` | `color` | 主题 `primaryBorderColor` | 泳道边框与分隔线颜色。 |
+| `swimlaneHeaderBackground` | `color` | 主题 `groupBackground` | 未指定行内颜色时的泳道表头背景色。 |
+| `swimlaneTitleColor` | `color` | 主题 `textColor` | 泳道表头文字颜色。 |
+| `swimlaneBackground` | `color` | 主题 `canvasBackground` | 泳道列/行背景色。 |
+| `swimlanePhaseBorderColor` | `color` | 主题 `secondaryBorderColor` | 阶段带边框与分隔线颜色。 |
+| `swimlanePhaseHeaderBackground` | `color` | 主题 `secondaryColor` | 未指定行内颜色时的阶段表头背景色。 |
+| `swimlanePhaseTitleColor` | `color` | 主题 `textColor` | 阶段表头文字颜色。 |
+
 ## 覆盖设置
 
 可以使用 `@param` 指令覆盖图表的部分设置。

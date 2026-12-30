@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@fontsource/source-code-pro/400.css'
+import '@fontsource/source-code-pro/700.css'
 import pintora from '@pintora/standalone'
 import PintoraPreview from 'src/components/PintoraPreview'
 import './index.less'
@@ -66,17 +68,38 @@ function start() {
   }
 }
 
+function waitForStylesheet(link: HTMLLinkElement) {
+  if (link.sheet) return Promise.resolve()
+  return new Promise<void>(resolve => {
+    const done = () => resolve()
+    link.addEventListener('load', done, { once: true })
+    link.addEventListener('error', done, { once: true })
+  })
+}
+
 // start after fonts are loaded
 if (/e2e=true/.test(location.search)) {
   console.log('in e2e test, wait till fonts are loaded')
   document.body.style.fontFamily = "'Source Code Pro', sans-serif"
 
-  const fontToBeTested = '12px Source Code Pro'
-  document.fonts.load(fontToBeTested, 'essential font').then(() => {
-    const loaded = document.fonts.check(fontToBeTested)
-    console.log('font loaded', loaded)
-    start()
-  })
+  const pendingLinks = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(link =>
+    waitForStylesheet(link as HTMLLinkElement),
+  )
+
+  Promise.all(pendingLinks)
+    .then(() =>
+      Promise.all([
+        document.fonts.load('400 14px "Source Code Pro"'),
+        document.fonts.load('700 14px "Source Code Pro"'),
+      ]),
+    )
+    .then(() => document.fonts.ready)
+    .then(() => {
+      const loaded =
+        document.fonts.check('400 14px "Source Code Pro"') && document.fonts.check('700 14px "Source Code Pro"')
+      console.log('font loaded', loaded)
+      start()
+    })
 } else {
   start()
 }

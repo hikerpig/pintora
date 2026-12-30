@@ -529,4 +529,39 @@ describe('TextGraphBackend (GraphScene pipeline)', () => {
     expect(text).toContain('loads')
     expect(text).toContain('invokes')
   })
+
+  it('normalizes self-parenting and cyclic parent links with edges without mutating input or looping', () => {
+    const selfParentScene: GraphScene = {
+      direction: 'TB',
+      nodes: [{ kind: 'box', id: 'Foo', parentId: 'Foo', lines: ['Foo'] }],
+      notes: [],
+      edges: [{ id: 'e1', from: 'Foo', to: 'Foo', stroke: 'solid', endMarker: 'arrow' }],
+    }
+    const selfMeasured = measureGraphScene(selfParentScene)
+    const selfSolved = solveEnvelopeDagre(selfMeasured, { noteGap: 2, nodesep: 4, edgesep: 2, ranksep: 3 })
+    expect(selfSolved.measured.nodeMap.get('Foo')?.node.parentId).toBeUndefined()
+    // Caller input scene and measured nodes remain unmutated
+    expect(selfParentScene.nodes[0].parentId).toBe('Foo')
+    expect(selfMeasured.nodeMap.get('Foo')?.node.parentId).toBe('Foo')
+    const selfText = renderTextDiagramPlan(compileGraphSceneToTextPlan(selfParentScene))
+    expect(selfText).toContain('Foo')
+
+    const cyclicScene: GraphScene = {
+      direction: 'TB',
+      nodes: [
+        { kind: 'group', id: 'A', parentId: 'B', label: 'A', stroke: 'solid' },
+        { kind: 'group', id: 'B', parentId: 'A', label: 'B', stroke: 'solid' },
+      ],
+      notes: [],
+      edges: [{ id: 'e1', from: 'A', to: 'B', stroke: 'solid', endMarker: 'arrow' }],
+    }
+    const cyclicMeasured = measureGraphScene(cyclicScene)
+    const cyclicSolved = solveEnvelopeDagre(cyclicMeasured, { noteGap: 2, nodesep: 4, edgesep: 2, ranksep: 3 })
+    expect(cyclicSolved.measured.nodeMap.get('A')?.node.parentId).toBe('B')
+    expect(cyclicSolved.measured.nodeMap.get('B')?.node.parentId).toBeUndefined()
+    expect(cyclicScene.nodes[1].parentId).toBe('A')
+    const cyclicText = renderTextDiagramPlan(compileGraphSceneToTextPlan(cyclicScene))
+    expect(cyclicText).toContain('A')
+    expect(cyclicText).toContain('B')
+  })
 })

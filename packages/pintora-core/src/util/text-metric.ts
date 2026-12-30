@@ -51,8 +51,10 @@ class CanvasTextMetricCalculator implements ITextMetricCalculator {
   getLineMetric(text: string, font?: IFont) {
     const fontSize = font?.fontSize || 14
     const fontFamily = font?.fontFamily || 'sans-serif'
+    const fontStyle = font?.fontStyle || 'normal'
+    const fontWeight = font?.fontWeight || 'normal'
     const ctx = this.getCanvasContext()
-    ctx.font = `${fontSize}px ${fontFamily}`
+    ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px ${fontFamily}`
     return ctx.measureText(text)
   }
 

@@ -1,0 +1,19 @@
+activityDiagram
+title: Order Processing Swimlanes
+|Client|
+|#e8f4ff|API Server|
+|Worker|
+|Client|
+start
+:Submit Order;
+|API Server|
+if (Valid?) then (yes)
+  |Worker|
+  :Process Async;
+else (no)
+  |Client|
+  :Show Error;
+endif
+|Client|
+:Done;
+end

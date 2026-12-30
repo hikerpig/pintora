@@ -34,6 +34,8 @@ let lexer = moo.states({
     NL: MOO_NEWLINE,
     WS: { match: / +/, lineBreaks: false },
     QUOTED_WORD: QUOTED_WORD_REGEXP,
+    PHASE_SEP: /==/,
+    PIPE: /\|/,
     COLOR: COLOR_REGEXP,
     SEMICOLON: /;/,
     COLON: /:/,
@@ -114,6 +116,8 @@ statement ->
   | forkSentence
   | noteStatement
   | arrowLabelStatement
+  | swimlaneStatement
+  | phaseStatement
   | titleStatement
   | paramStatement _ %NL
   | configStatement _ %NL
@@ -238,6 +242,13 @@ wordsInParens ->
     %L_PAREN words %R_PAREN {% (d) => d[1] %}
 
 words ->
+    (%VALID_TEXT | %COLOR | %WS | %PIPE | %PHASE_SEP):+ {%
+      function(d) {
+        return d[0].map(o => tv(o[0])).join('')
+      }
+    %}
+
+plainWords ->
     (%VALID_TEXT | %COLOR | %WS):+ {%
       function(d) {
         return d[0].map(o => tv(o[0])).join('')
@@ -265,7 +276,7 @@ multilineText ->
         return getQuotedWord(ele)
       }
     %}
-  | (%VALID_TEXT|%WS|%NL):* {%
+  | (%VALID_TEXT|%WS|%NL|%PIPE|%PHASE_SEP):* {%
       function(d) {
         const ele = d[0]
         // console.log('[multiline text]', ele)
@@ -333,6 +344,46 @@ arrowLabelStatement ->
     "->" __ words %SEMICOLON _ %NL {%
       function(d) {
         return { type: 'arrowLabel', text: d[2] } as ApplyPart
+      }
+    %}
+
+swimlaneStatement ->
+    %PIPE swimlaneColor %WS:* swimlaneLabel %WS:* %PIPE %WS:* %NL {%
+      function(d) {
+        return { type: 'swimlane', color: d[1], name: d[3] } as ApplyPart
+      }
+    %}
+  | %PIPE %WS:* swimlaneLabel %WS:* %PIPE %WS:* %NL {%
+      function(d) {
+        return { type: 'swimlane', name: d[2] } as ApplyPart
+      }
+    %}
+
+swimlaneColor ->
+    %COLOR %WS:* %PIPE {% (d) => tv(d[0]).trim() %}
+  | %VALID_TEXT %WS:* %PIPE {% (d) => tv(d[0]).trim() %}
+
+swimlaneLabel ->
+    %QUOTED_WORD {%
+      function(d) {
+        return getQuotedWord(d[0]).replace(/\\n/g, '\n').trim()
+      }
+    %}
+  | plainWords {%
+      function(d) {
+        return d[0].trim()
+      }
+    %}
+
+phaseStatement ->
+    %PHASE_SEP %WS:* swimlaneColor %WS:* swimlaneLabel %WS:* %PHASE_SEP %WS:* %NL {%
+      function(d) {
+        return { type: 'phase', color: d[2], name: d[4] } as ApplyPart
+      }
+    %}
+  | %PHASE_SEP %WS:* swimlaneLabel %WS:* %PHASE_SEP %WS:* %NL {%
+      function(d) {
+        return { type: 'phase', name: d[2] } as ApplyPart
       }
     %}
 

@@ -87,4 +87,59 @@ componentDiagram
     expect(uni).toContain('generate')
     expect(uni).toContain('accepts')
   })
+
+  it('handles non-empty group self-edges and cyclic/self-parenting without crashing', () => {
+    const groupSelfEdge = `
+componentDiagram
+  package "Foo" {
+    [Bar]
+  }
+  [Foo] --> [Foo]
+`
+    const selfEdgeText = renderToText(groupSelfEdge)
+    expect(selfEdgeText).toContain('Foo')
+    expect(selfEdgeText).toContain('Bar')
+
+    const selfParent = `
+componentDiagram
+  package "Foo" {
+    [Foo]
+  }
+`
+    expect(renderToText(selfParent)).toContain('Foo')
+
+    const selfParentWithEdge = `
+componentDiagram
+  package "Foo" {
+    [Foo]
+  }
+  [Foo] --> [Foo]
+`
+    expect(renderToText(selfParentWithEdge)).toContain('Foo')
+
+    const twoStepCycle = `
+componentDiagram
+  package "A" {
+    package "B" {
+      [A]
+    }
+  }
+`
+    const cycleText = renderToText(twoStepCycle)
+    expect(cycleText).toContain('A')
+    expect(cycleText).toContain('B')
+
+    const twoStepCycleWithEdge = `
+componentDiagram
+  package "A" {
+    package "B" {
+      [A]
+    }
+  }
+  [A] --> [B]
+`
+    const cycleEdgeText = renderToText(twoStepCycleWithEdge)
+    expect(cycleEdgeText).toContain('A')
+    expect(cycleEdgeText).toContain('B')
+  })
 })

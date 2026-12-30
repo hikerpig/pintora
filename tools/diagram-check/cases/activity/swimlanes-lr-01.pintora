@@ -1,0 +1,15 @@
+activityDiagram
+@param {
+  layoutDirection LR
+}
+title: Horizontal Swimlane Flow
+|Client|
+|API Server|
+|Client|
+start
+:Send Request;
+|API Server|
+:Process Request;
+|Client|
+:Receive Response;
+end
