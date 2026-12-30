@@ -456,6 +456,27 @@ sequenceDiagram
     ])
   })
 
+  it('activate adds its participant', () => {
+    const example = stripStartEmptyLines(`
+  sequenceDiagram
+    participant B as "Bob"
+    A->>B: m1
+    activate B
+    activate C
+    deactivate C
+  `)
+    parse(example)
+    const ir = db.getDiagramIR()
+    expect(ir.actorOrder).toEqual(['B', 'A', 'C'])
+    expect(ir.actors.B.description).toEqual('Bob')
+    expect(ir.messages.map(o => [o.from, o.type])).toEqual([
+      ['A', 0],
+      ['B', 17],
+      ['C', 17],
+      ['C', 18],
+    ])
+  })
+
   it('can parse activations with plus/minus token', () => {
     const example = stripStartEmptyLines(`
   sequenceDiagram

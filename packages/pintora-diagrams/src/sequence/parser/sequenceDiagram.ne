@@ -135,9 +135,10 @@ statement ->
 	| "autonumber" %WS:? %NL {% (d) => yy.enableSequenceNumbers() %}
 	| "activate" %WS actor %NL {%
       function(d) {
-        return {
-          type: 'activeStart', signalType: yy.LINETYPE.ACTIVE_START, actor: d[2]
-        }
+        return [
+          d[2],
+          { type: 'activeStart', signalType: yy.LINETYPE.ACTIVE_START, actor: d[2] },
+        ]
       }
     %}
 	| "deactivate" %WS actor %NL {%
