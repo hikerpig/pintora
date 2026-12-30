@@ -1,6 +1,6 @@
 // @ts-check
 import { parse } from '../parser'
-import db from '../db'
+import db, { isInvalidDate } from '../db'
 import { stripStartEmptyLines } from '@pintora/test-shared'
 import dayjs from 'dayjs'
 
@@ -146,8 +146,26 @@ describe('gantt parser', () => {
     expect(Object.values(ir.tasks).map(t => prepareTaskForTest(t))).toMatchObject([
       {
         label: 'A',
-        renderEndTime: '2022-04-01',
+        renderEndTime: '2022-04-02',
       },
+    ])
+  })
+
+  it('should exclude both Saturday and Sunday as weekends', () => {
+    const example = stripStartEmptyLines(`
+    gantt
+    excludes weekends
+    A : t-a, 2022-03-25, 2d
+    `)
+    parse(example)
+    const { attrs, tasks } = db.getDiagramIR()
+    // Friday and Monday
+    expect(prepareTaskForTest(tasks['t-a']).renderEndTime).toBe('2022-03-29')
+
+    const days = ['2022-03-25', '2022-03-26', '2022-03-27', '2022-03-28']
+    expect(days.filter(day => isInvalidDate(dayjs(day), attrs.dateFormat, attrs.excludes, attrs.includes))).toEqual([
+      '2022-03-26',
+      '2022-03-27',
     ])
   })
 

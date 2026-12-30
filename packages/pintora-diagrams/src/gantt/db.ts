@@ -485,7 +485,7 @@ export const isInvalidDate = function (
     return false
   }
 
-  if (date.day() >= 6 && excludes.indexOf('weekends') >= 0) {
+  if ([0, 6].includes(date.day()) && excludes.indexOf('weekends') >= 0) {
     return true
   }
   if (excludes.length && excludes.indexOf(date.format('dddd').toLowerCase()) >= 0) {
