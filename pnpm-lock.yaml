@@ -203,16 +203,16 @@ importers:
         version: 6.0.3
       vite:
         specifier: ^8.0.0
-        version: 8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.0)
+        version: 8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.1)
       vite-plugin-mkcert:
         specifier: ^1.17.6
-        version: 1.17.6(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.0))
+        version: 1.17.6(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.1))
       vite-plugin-pwa:
         specifier: ^1.0.0
-        version: 1.0.0(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.0))(workbox-build@7.1.0(@types/babel__core@7.20.5))(workbox-window@7.1.0)
+        version: 1.0.0(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.1))(workbox-build@7.1.0(@types/babel__core@7.20.5))(workbox-window@7.1.0)
       vite-tsconfig-paths:
         specifier: ^6.0.0
-        version: 6.1.1(typescript@6.0.3)(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.0))
+        version: 6.1.1(typescript@6.0.3)(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.1))
       workbox-core:
         specifier: ^7.0.0
         version: 7.3.0
@@ -670,8 +670,8 @@ importers:
         specifier: ^5.3.2
         version: 5.3.3
       docusaurus-plugin-llms:
-        specifier: ^0.6.0
-        version: 0.6.2(@docusaurus/core@3.7.0(@docusaurus/faster@3.7.0(@docusaurus/types@3.7.0(@swc/core@1.15.18(@swc/helpers@0.5.18))(esbuild@0.27.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@swc/helpers@0.5.18)(esbuild@0.27.0))(@mdx-js/react@3.0.0(@types/react@18.0.12)(react@18.2.0))(@rspack/core@1.7.5(@swc/helpers@0.5.18))(@swc/core@1.15.18(@swc/helpers@0.5.18))(esbuild@0.27.0)(eslint@10.0.0(jiti@2.6.1))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3))
+        specifier: ^0.7.0
+        version: 0.7.0(@docusaurus/core@3.7.0(@docusaurus/faster@3.7.0(@docusaurus/types@3.7.0(@swc/core@1.15.18(@swc/helpers@0.5.18))(esbuild@0.27.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@swc/helpers@0.5.18)(esbuild@0.27.0))(@mdx-js/react@3.0.0(@types/react@18.0.12)(react@18.2.0))(@rspack/core@1.7.5(@swc/helpers@0.5.18))(@swc/core@1.15.18(@swc/helpers@0.5.18))(esbuild@0.27.0)(eslint@10.0.0(jiti@2.6.1))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3))
       typescript:
         specifier: ^6.0.0
         version: 6.0.3
@@ -2585,6 +2585,9 @@ packages:
   '@isaacs/cliui@8.0.2':
     resolution: {integrity: sha512-O8jcjabXaleOG9DQ0+ARXWZBTfnP4WNAqzuiJK7ll44AmxGKv/J2M4TPjxjY3znBCfvBXFzucm1twdyFybFqEA==}
     engines: {node: '>=12'}
+
+  '@isaacs/nonrecursive-glob-match@1.1.13':
+    resolution: {integrity: sha512-ap2HdFYRGVOtvlEWco4U6rroKG8eFIjVCZPggbCBzctGQ/b/U6AFpfYiQazEkpo7aHxf6e7rJjjuRttbcgCylQ==}
 
   '@istanbuljs/load-nyc-config@1.1.0':
     resolution: {integrity: sha512-VjeHSlIzpv/NyD3N0YuHfXOPDIixcA1q2ZV98wsMqcYlPmv2n3Yb2lYP9XMElnaFVXg5A7YLTeLu6V84uQDjmQ==}
@@ -4735,6 +4738,10 @@ packages:
   balanced-match@1.0.2:
     resolution: {integrity: sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==}
 
+  balanced-match@4.0.4:
+    resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
+    engines: {node: 18 || 20 || >=22}
+
   base64-js@1.5.1:
     resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
 
@@ -4802,6 +4809,10 @@ packages:
 
   brace-expansion@2.0.2:
     resolution: {integrity: sha512-Jt0vHyM+jmUBqojB7E1NIYadt0vI0Qxjxd2TErW94wDz+E2LAm5vKMXXwg6ZZBTHPuUlDgQHKXvjGBdfcF1ZDQ==}
+
+  brace-expansion@5.1.6:
+    resolution: {integrity: sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==}
+    engines: {node: 20 || >=22}
 
   braces@2.3.2:
     resolution: {integrity: sha512-aNdbnj9P8PjdXU4ybaWLK2IF3jc/EoDYbC7AazW6to3TRsfXxscC9UXOB5iDiEQrkyIbWp2SLQda4+QAa7nc3w==}
@@ -5724,9 +5735,9 @@ packages:
       less: '>=4.0.0'
       less-loader: '>=10.0.0'
 
-  docusaurus-plugin-llms@0.6.2:
-    resolution: {integrity: sha512-Qf0Hq96chaOQ+vq8w115xrRb2bfqPQO0j3YJGpvXFNeqjvd1nDAT8lZAsSEpOXfDUhi4UFqaQ1oCkb9e6p0Law==}
-    engines: {node: '>=18.0'}
+  docusaurus-plugin-llms@0.7.0:
+    resolution: {integrity: sha512-4iNnydyPISijpbZT0AzVBkEp1vQXyx41XZgEMrqbOilfyQsdvHA6wi+yUBfL/9NbdYpOByyeWQodyqFbs+TboQ==}
+    engines: {node: '>=20.0'}
     peerDependencies:
       '@docusaurus/core': ^3.0.0
 
@@ -8196,6 +8207,10 @@ packages:
     resolution: {integrity: sha512-fu656aJ0n2kcXwsnwnv9g24tkU5uSmOlTjd6WyyaKm2Z+h1qmY6bAjrcaIxF/BslFqbZ8UBtbJi7KgQOZD2PTw==}
     engines: {node: 20 || >=22}
 
+  minimatch@11.0.27:
+    resolution: {integrity: sha512-HQaSFmoT5Cy7s1cXEk2XeYHHywac41rzs7TKboATQgUyaXmgEt+V+MEBknUdMkDTSaEdjUm4UPmOCrWUafR9/Q==}
+    engines: {node: 20 || >=22}
+
   minimatch@3.0.4:
     resolution: {integrity: sha512-yJHVQEhyqPLUTgt9B83PXu6W3rx4MvvHvSUvToogpwoGDOUQ+yDrR0HRot+yOCdCO7u4hX3pWft6kWBBcqh0UA==}
 
@@ -8205,10 +8220,6 @@ packages:
   minimatch@5.1.9:
     resolution: {integrity: sha512-7o1wEA2RyMP7Iu7GNba9vc0RWWGACJOCZBJX2GJWip0ikV+wcOsgVuY9uE8CPiyQhkGFSlhuSkZPavN7u1c2Fw==}
     engines: {node: '>=10'}
-
-  minimatch@9.0.3:
-    resolution: {integrity: sha512-RHiac9mvaRw0x3AYRgDC1CxAP7HTcNrrECeA8YYJeWnpo+2Q5CegtZjaotWTWxDG3UeGA1coE05iH1mPjT/2mg==}
-    engines: {node: '>=16 || 14 >=14.17'}
 
   minimatch@9.0.5:
     resolution: {integrity: sha512-G6T0ZX48xgozx7587koeX9Ys2NYy6Gmv//P89sEte9V9whIapMNF4idKxnW2QtCcLiTWlb/wfCabAtAFWhhBow==}
@@ -11325,13 +11336,13 @@ packages:
     resolution: {integrity: sha512-r3vXyErRCYJ7wg28yvBY5VSoAF8ZvlcW9/BwUzEtUsjvX/DKs24dIkuwjtuprwJJHsbyUbLApepYTR1BN4uHrg==}
     engines: {node: '>= 6'}
 
-  yaml@2.8.1:
-    resolution: {integrity: sha512-lcYcMxX2PO9XMGvAJkJ3OsNMw+/7FKes7/hgerGUYWIoWu5j/+YQqcZr5JnPZWzOsEBgMbSbiSTn/dv/69Mkpw==}
+  yaml@2.9.0:
+    resolution: {integrity: sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==}
     engines: {node: '>= 14.6'}
     hasBin: true
 
-  yaml@2.9.0:
-    resolution: {integrity: sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==}
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
     engines: {node: '>= 14.6'}
     hasBin: true
 
@@ -14097,6 +14108,8 @@ snapshots:
       wrap-ansi: 8.1.0
       wrap-ansi-cjs: wrap-ansi@7.0.0
 
+  '@isaacs/nonrecursive-glob-match@1.1.13': {}
+
   '@istanbuljs/load-nyc-config@1.1.0':
     dependencies:
       camelcase: 5.3.1
@@ -14694,10 +14707,8 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli-command@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14717,10 +14728,8 @@ snapshots:
     dependencies:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli-doctor@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14763,10 +14772,8 @@ snapshots:
       '@percy/cli-command': 1.33.2(typescript@6.0.3)
       yaml: 2.9.0
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli-upload@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -14774,10 +14781,8 @@ snapshots:
       fast-glob: 3.3.2
       probe-image-size: 7.5.0
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
       - typescript
-      - utf-8-validate
 
   '@percy/cli@1.33.2(typescript@6.0.3)':
     dependencies:
@@ -16561,6 +16566,8 @@ snapshots:
 
   balanced-match@1.0.2: {}
 
+  balanced-match@4.0.4: {}
+
   base64-js@1.5.1: {}
 
   base@0.11.2:
@@ -16659,6 +16666,10 @@ snapshots:
   brace-expansion@2.0.2:
     dependencies:
       balanced-match: 1.0.2
+
+  brace-expansion@5.1.6:
+    dependencies:
+      balanced-match: 4.0.4
 
   braces@2.3.2:
     dependencies:
@@ -17657,12 +17668,12 @@ snapshots:
       less: 4.2.0
       less-loader: 12.0.0(less@4.2.0)(webpack@5.97.1(@swc/core@1.15.18(@swc/helpers@0.5.18))(esbuild@0.27.0))
 
-  docusaurus-plugin-llms@0.6.2(@docusaurus/core@3.7.0(@docusaurus/faster@3.7.0(@docusaurus/types@3.7.0(@swc/core@1.15.18(@swc/helpers@0.5.18))(esbuild@0.27.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@swc/helpers@0.5.18)(esbuild@0.27.0))(@mdx-js/react@3.0.0(@types/react@18.0.12)(react@18.2.0))(@rspack/core@1.7.5(@swc/helpers@0.5.18))(@swc/core@1.15.18(@swc/helpers@0.5.18))(esbuild@0.27.0)(eslint@10.0.0(jiti@2.6.1))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)):
+  docusaurus-plugin-llms@0.7.0(@docusaurus/core@3.7.0(@docusaurus/faster@3.7.0(@docusaurus/types@3.7.0(@swc/core@1.15.18(@swc/helpers@0.5.18))(esbuild@0.27.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@swc/helpers@0.5.18)(esbuild@0.27.0))(@mdx-js/react@3.0.0(@types/react@18.0.12)(react@18.2.0))(@rspack/core@1.7.5(@swc/helpers@0.5.18))(@swc/core@1.15.18(@swc/helpers@0.5.18))(esbuild@0.27.0)(eslint@10.0.0(jiti@2.6.1))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)):
     dependencies:
       '@docusaurus/core': 3.7.0(@docusaurus/faster@3.7.0(@docusaurus/types@3.7.0(@swc/core@1.15.18(@swc/helpers@0.5.18))(esbuild@0.27.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@swc/helpers@0.5.18)(esbuild@0.27.0))(@mdx-js/react@3.0.0(@types/react@18.0.12)(react@18.2.0))(@rspack/core@1.7.5(@swc/helpers@0.5.18))(@swc/core@1.15.18(@swc/helpers@0.5.18))(esbuild@0.27.0)(eslint@10.0.0(jiti@2.6.1))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
       gray-matter: 4.0.3
-      minimatch: 9.0.3
-      yaml: 2.8.1
+      minimatch: 11.0.27
+      yaml: 2.9.1
 
   dom-converter@0.2.0:
     dependencies:
@@ -20930,6 +20941,11 @@ snapshots:
     dependencies:
       '@isaacs/brace-expansion': 5.0.1
 
+  minimatch@11.0.27:
+    dependencies:
+      '@isaacs/nonrecursive-glob-match': 1.1.13
+      brace-expansion: 5.1.6
+
   minimatch@3.0.4:
     dependencies:
       brace-expansion: 1.1.12
@@ -20939,10 +20955,6 @@ snapshots:
       brace-expansion: 1.1.12
 
   minimatch@5.1.9:
-    dependencies:
-      brace-expansion: 2.0.2
-
-  minimatch@9.0.3:
     dependencies:
       brace-expansion: 2.0.2
 
@@ -24004,38 +24016,38 @@ snapshots:
       unist-util-stringify-position: 4.0.0
       vfile-message: 4.0.2
 
-  vite-plugin-mkcert@1.17.6(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.0)):
+  vite-plugin-mkcert@1.17.6(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.1)):
     dependencies:
       '@octokit/rest': 20.1.1
       axios: 1.16.0(debug@4.4.3)
       debug: 4.4.3(supports-color@8.1.1)
       picocolors: 1.1.1
-      vite: 8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.0)
+      vite: 8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.1)
     transitivePeerDependencies:
       - supports-color
 
-  vite-plugin-pwa@1.0.0(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.0))(workbox-build@7.1.0(@types/babel__core@7.20.5))(workbox-window@7.1.0):
+  vite-plugin-pwa@1.0.0(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.1))(workbox-build@7.1.0(@types/babel__core@7.20.5))(workbox-window@7.1.0):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
       pretty-bytes: 6.1.1
       tinyglobby: 0.2.15
-      vite: 8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.0)
+      vite: 8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.1)
       workbox-build: 7.1.0(@types/babel__core@7.20.5)
       workbox-window: 7.1.0
     transitivePeerDependencies:
       - supports-color
 
-  vite-tsconfig-paths@6.1.1(typescript@6.0.3)(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.0)):
+  vite-tsconfig-paths@6.1.1(typescript@6.0.3)(vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.1)):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
       globrex: 0.1.2
       tsconfck: 3.1.4(typescript@6.0.3)
-      vite: 8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.0)
+      vite: 8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.1)
     transitivePeerDependencies:
       - supports-color
       - typescript
 
-  vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.0):
+  vite@8.0.0(@types/node@18.18.6)(esbuild@0.27.0)(jiti@2.6.1)(less@4.2.0)(terser@5.46.0)(yaml@2.9.1):
     dependencies:
       '@oxc-project/runtime': 0.115.0
       lightningcss: 1.32.0
@@ -24050,7 +24062,7 @@ snapshots:
       jiti: 2.6.1
       less: 4.2.0
       terser: 5.46.0
-      yaml: 2.9.0
+      yaml: 2.9.1
 
   w3c-keyname@2.2.4: {}
 
@@ -24461,9 +24473,9 @@ snapshots:
 
   yaml@1.10.2: {}
 
-  yaml@2.8.1: {}
-
   yaml@2.9.0: {}
+
+  yaml@2.9.1: {}
 
   yargs-parser@21.1.1: {}
 
