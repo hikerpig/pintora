@@ -524,6 +524,54 @@ exports[`gantt-artist match example snapshot 1`] = `
             },
             "type": "text",
           },
+          {
+            "attrs": {
+              "stroke": "#6a737b",
+            },
+            "type": "line",
+          },
+          {
+            "attrs": {
+              "fill": "#3b4044",
+              "fontSize": 10,
+              "text": "22-03-15",
+              "textAlign": "center",
+              "textBaseline": "top",
+            },
+            "type": "text",
+          },
+          {
+            "attrs": {
+              "stroke": "#6a737b",
+            },
+            "type": "line",
+          },
+          {
+            "attrs": {
+              "fill": "#3b4044",
+              "fontSize": 10,
+              "text": "22-03-16",
+              "textAlign": "center",
+              "textBaseline": "top",
+            },
+            "type": "text",
+          },
+          {
+            "attrs": {
+              "stroke": "#6a737b",
+            },
+            "type": "line",
+          },
+          {
+            "attrs": {
+              "fill": "#3b4044",
+              "fontSize": 10,
+              "text": "22-03-17",
+              "textAlign": "center",
+              "textBaseline": "top",
+            },
+            "type": "text",
+          },
         ],
         "class": "gantt__grid",
         "type": "group",
